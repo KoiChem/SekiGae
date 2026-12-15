@@ -1789,7 +1789,11 @@ body.print-orientation-portrait .print-seat-content .seat-fixed-text {
 :root { --grid-cols: 6; --grid-rows: 7; --seat-min-height: 100px; }
 .tab-header { gap:8px; }
 .tab-btn + .tab-btn { margin-left:0; }
-#btn-seat-size { min-height:40px; white-space:nowrap; }
+#btn-seat-size, #btn-edit-inactive { min-height:40px; white-space:nowrap; }
+#btn-edit-inactive[aria-pressed="true"] { color:white; background:var(--primary); }
+#btn-edit-inactive[aria-pressed="true"]::before { content:"✓ "; }
+.editing-inactive-seats #seat-grid .seat.inactive-hidden { border:2px dashed #64748b !important; }
+.editing-inactive-seats #seat-grid .seat.inactive-hidden .seat-label { display:block !important; opacity:1; color:#475569; text-decoration:line-through; }
 .main-status-controls { flex-wrap:wrap; }
 body.ui-layout-landscape #tab-main > .classroom-wrapper { overflow-y:auto; overflow-x:hidden; justify-content:flex-end; }
 body.ui-layout-landscape .classroom-wrapper .seat-grid { flex:1 0 auto; grid-template-rows:repeat(var(--grid-rows), minmax(var(--seat-min-height), 1fr)); }

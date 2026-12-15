@@ -367,6 +367,7 @@
                     <span class="main-class-summary-item" aria-label="有効座席数" title="有効座席数"><span class="main-class-summary-label">有効</span><span class="main-class-summary-value" id="counter-seats">42</span><span class="main-class-summary-unit">席</span></span>
                 </div>
                 <button type="button" class="btn btn-outline" id="btn-seat-size" onclick="openSeatSizeModal()">座席数 6×7</button>
+                <button type="button" class="btn btn-outline" id="btn-edit-inactive" aria-label="空席設定" aria-pressed="false" aria-controls="seat-grid" onclick="toggleInactiveSeatEdit()">空席設定</button>
             </div>
         </div>
 
@@ -391,7 +392,7 @@
         </div>
     </div>
 
-    <div id="alert-box"></div>
+    <div id="alert-box" role="alert" aria-atomic="true"></div>
     <div class="settings-bottom no-print" id="settings-bottom">
         <div class="settings-status-slot" id="settings-status-slot"></div>
         <div class="settings-action-slot" id="settings-action-slot"></div>

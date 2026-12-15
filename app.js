@@ -1217,8 +1217,6 @@ let softCorridorBase = DEFAULT_SOFT_CORRIDOR_BASE, softCorridorStep = DEFAULT_SO
 let softSeatBase = DEFAULT_SOFT_SEAT_BASE, softSeatStep = DEFAULT_SOFT_SEAT_STEP;
 let edgeMin = DEFAULT_EDGE_MIN;
 let edgeMax = DEFAULT_EDGE_MAX;
-// 空席トグルで一時退避した生徒データ（キー: seat index）
-let inactiveSeatBackup = new Map();
 let exceptionMode = false, requiredExceptions = 0, targetExceptionGender = '', currentExceptions = new Set(), pendingStudents = null;
 let lastShuffleLog = null;
 /** seedは開発時の検証用メタデータのみ。通常操作では毎回自動生成する。 */
@@ -1344,7 +1342,6 @@ async function restoreShuffleCandidate(index) {
     invalidateManualSwapEvalCache();
     if (!previewInactiveSeatsBackup) previewInactiveSeatsBackup = new Set(inactiveSeats);
     inactiveSeats = new Set(candidate.inactiveSeats);
-    inactiveSeatBackup.clear();
     previewAssignment = JSON.parse(JSON.stringify(candidate.assignment));
     shuffleCandidateIndex = index;
     pendingHistoryMemoOnCommit = null;
@@ -1391,7 +1388,7 @@ function markPendingShuffleAsManuallyModified() {
     if (!pendingHistoryShuffleMeta) return;
     pendingHistoryShuffleMeta.manuallyModified = true;
     updateCurrentShuffleCandidate();
-    saveCurrentClassData();
+    return saveCurrentClassData();
 }
 
 function updateMainViewToggleUi() {
@@ -1719,7 +1716,7 @@ function handleSeatTrackTouchMove(e) {
     clearDragOverStates();
     const target = getSeatTouchTarget(touch.clientX, touch.clientY);
     const assignment = getCurrentAssignmentForDrag();
-    if (!document.body.classList.contains('print-mode') && !exceptionMode &&
+    if (!document.body.classList.contains('print-mode') && !document.body.classList.contains('editing-inactive-seats') && !exceptionMode &&
         !inactiveSeats.has(gesture.seatIdx) && assignment[gesture.seatIdx] &&
         target !== null && target !== gesture.seatIdx &&
         ((inactiveSeats.has(target) && !assignment[target]) ||
@@ -2916,11 +2913,17 @@ function finishRosterCommitFromTable(tempStudents) {
         if (!seatStudent || !seatStudent.id) return null;
         return studentMap.get(normalizeRosterId(seatStudent.id)) || null;
     });
+    const hadPlacement = Boolean(previewAssignment) || seatAssignment.some(Boolean);
     const assignment = remapAssignment(seatAssignment);
     if (!saveCurrentClassData({ students: tempStudents, assignment })) return false;
     currentStudents = tempStudents;
     seatAssignment = assignment;
-    if (previewAssignment) previewAssignment = remapAssignment(previewAssignment);
+    if (previewAssignment) {
+        const wasSortPreview = previewAssignment === sortPreview;
+        previewAssignment = remapAssignment(previewAssignment);
+        if (wasSortPreview) sortPreview = previewAssignment;
+    }
+    if (hadPlacement) refreshAssignmentNotice();
     syncConstraintsBaselineFromPersisted();
     updateCounters();
     clearRosterUndoHistory();
@@ -2932,6 +2935,7 @@ function switchTab(tabId, ev, navOpts) {
     navOpts = navOpts || {};
     if (exceptionMode) return;
     const applyTabSwitch = () => {
+        if (tabId !== 'tab-main' && document.body.classList.contains('editing-inactive-seats')) clearManualMoveSelection();
         document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
         document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
         const targetTab = document.getElementById(tabId);
@@ -2940,7 +2944,7 @@ function switchTab(tabId, ev, navOpts) {
             || (typeof window !== 'undefined' && window.event && window.event.currentTarget)
             || Array.from(document.querySelectorAll('.tab-btn')).find(btn => (btn.getAttribute('onclick') || '').includes(`'${tabId}'`));
         if (trigger && trigger.classList) trigger.classList.add('active');
-        if (tabId === 'tab-main') { updateCounters(); updateMainViewToggleUi(); if (currentStudents.length > 0) renderAssignments(); }
+        if (tabId === 'tab-main') { updateCounters(); updateMainViewToggleUi(); renderAssignments(); }
     };
     if (!navOpts.skipRosterDirtyPrompt && tabId === 'tab-main') {
         const studentsTab = document.getElementById('tab-students');
@@ -3141,7 +3145,9 @@ function onBoardSeatKey(event, index) {
     } else if (key === 'Enter' || key === ' ') {
         event.preventDefault();
         const assignment = getCurrentAssignmentForDrag();
-        if (!exceptionMode && manualMoveSourceIdx !== null && manualMoveSourceIdx !== index && assignment[index]) {
+        if (document.body.classList.contains('editing-inactive-seats')) {
+            handleSeatClick(index);
+        } else if (!exceptionMode && manualMoveSourceIdx !== null && manualMoveSourceIdx !== index && assignment[index]) {
             requestSeatDrop(manualMoveSourceIdx, index);
         } else if (!exceptionMode && manualMoveSourceIdx === null && assignment[index] && !inactiveSeats.has(index)) {
             startManualMoveSelection(index, true);
@@ -4332,6 +4338,24 @@ function commitRosterFromTableToStoredState(done) {
 }
 
 // --- 座席クリック・例外選択 ---
+// 生徒を移動する操作と、使わない席の設定は排他的にする。
+function toggleInactiveSeatEdit() {
+    if (isCalculating || exceptionMode || document.body.classList.contains('print-mode')) return;
+    if (document.body.classList.contains('editing-inactive-seats')) {
+        clearManualMoveSelection();
+        return;
+    }
+    clearManualMoveSelection({ render: false });
+    document.body.classList.add('editing-inactive-seats');
+    document.getElementById('btn-edit-inactive').setAttribute('aria-pressed', 'true');
+    manualMoveEscListener = event => {
+        if (event.key === 'Escape' && !document.querySelector('dialog[open]')) clearManualMoveSelection();
+    };
+    document.addEventListener('keydown', manualMoveEscListener);
+    renderAssignments();
+    showAlert('生徒のいない席を押すと、有効・無効が切り替わります。「空席設定」をもう一度押すと終了します。', 'info');
+}
+
 function handleSeatClick(index) {
     if (Date.now() < suppressSeatClickUntil) return;
     if (document.body.classList.contains('print-mode')) return;
@@ -4357,7 +4381,9 @@ function handleSeatClick(index) {
         updateExceptionMessage(); return;
     }
 
+    if (isCalculating || !Number.isInteger(index) || index < 0 || index >= TOTAL_SEATS) return;
     const currentAssignment = getCurrentAssignmentForDrag();
+    const editing = document.body.classList.contains('editing-inactive-seats');
     const selectedSource = manualMoveSourceIdx;
     if (selectedSource !== null) {
         const selectedStudent = currentAssignment[selectedSource];
@@ -4377,36 +4403,30 @@ function handleSeatClick(index) {
         }
     }
 
-    if (currentAssignment[index] && !inactiveSeats.has(index) && inactiveSeats.size > 0) {
-        startManualMoveSelection(index);
+    if (currentAssignment[index] && !inactiveSeats.has(index)) {
+        if (editing) return showAlert('生徒がいる席は無効にできません。空席設定を終了して、先に生徒を移動してください。', 'info');
+        if (inactiveSeats.size > 0) startManualMoveSelection(index);
+        else showAlert('入れ替えるときは、相手の席までドラッグしてください。', 'info');
         return;
     }
-
-    const seatEl = getSeatElement(index);
-    if (previewAssignment && !previewInactiveSeatsBackup) previewInactiveSeatsBackup = new Set(inactiveSeats);
-    if (inactiveSeats.has(index)) {
-        inactiveSeats.delete(index);
-        seatEl.classList.remove('inactive');
-        const restoreTarget = previewAssignment || seatAssignment;
-        if (restoreTarget[index] == null && inactiveSeatBackup.has(index)) {
-            restoreTarget[index] = inactiveSeatBackup.get(index);
-        }
-        inactiveSeatBackup.delete(index);
-    } else {
-        const target = previewAssignment || seatAssignment;
-        const backupStudent = target[index];
-        inactiveSeats.add(index);
-        seatEl.classList.add('inactive');
-        if (backupStudent) {
-            inactiveSeatBackup.set(index, backupStudent);
-            target[index] = null;
-        } else {
-            inactiveSeatBackup.delete(index);
-        }
+    // 旧データで生徒が無効席に残っていた場合、空席設定で席を有効に戻せる。
+    if (currentAssignment[index] && !editing) return showAlert(getAssignmentIntegrityError());
+    // 配置前だけは、従来どおり空の盤面を直接タップして準備できる。
+    if (!editing && currentAssignment.some(Boolean)) {
+        return showAlert('使わない席を変更するには「空席設定」を押してください。', 'info');
     }
+
+    if (previewAssignment && !previewInactiveSeatsBackup) previewInactiveSeatsBackup = new Set(inactiveSeats);
+    if (inactiveSeats.has(index)) inactiveSeats.delete(index);
+    else inactiveSeats.add(index);
     invalidateManualSwapEvalCache();
-    markPendingShuffleAsManuallyModified();
-    updateCounters(); renderAssignments(); saveCurrentClassData();
+    const saved = pendingHistoryShuffleMeta ? markPendingShuffleAsManuallyModified() : saveCurrentClassData();
+    updateCounters();
+    renderAssignments();
+    if (saved) {
+        const state = inactiveSeats.has(index) ? '無効' : '有効';
+        showAlert(`${getSeatLabel(index)}席を${state}にしました。現在の有効座席は${TOTAL_SEATS - inactiveSeats.size}席です。`, 'info');
+    }
 }
 
 function getSeatLabel(index) { return `${COLS_LABELS[index % NUM_COLS]}${Math.floor(index / NUM_COLS) + 1}`; }
@@ -6734,16 +6754,39 @@ function syncLandscapeScreenGridAspect() {
     classroom.classList.add('screen-print-aspect');
 }
 
+// 確定・印刷の共通条件。手動調整で承認されたルール例外とは別に、名簿との一対一対応を確認する。
+function getAssignmentIntegrityError(assignment = previewAssignment || seatAssignment) {
+    if (!currentStudents.length) return '名簿が空です。名簿管理で生徒を登録し、配置してください。';
+    if (!Array.isArray(assignment) || assignment.length !== TOTAL_SEATS ||
+        [...inactiveSeats].some(i => !Number.isInteger(i) || i < 0 || i >= TOTAL_SEATS)) {
+        return '座席数と配置が一致しません。座席数を確認し、配置し直してください。';
+    }
+    const rosterIds = new Set(currentStudents.map(student => normalizeRosterId(student.id)));
+    if (rosterIds.has('') || rosterIds.size !== currentStudents.length) return '名簿の番号に空欄または重複があります。名簿管理で修正してください。';
+    const placed = new Set();
+    for (const [index, student] of assignment.entries()) {
+        if (student == null) continue;
+        if (inactiveSeats.has(index)) return `無効な${getSeatLabel(index)}席に生徒がいます。空席設定を確認し、配置し直してください。`;
+        const id = normalizeRosterId(student.id);
+        if (!rosterIds.has(id)) return '現在の名簿にない番号が配置されています。名簿を確認し、配置し直してください。';
+        if (placed.has(id)) return '同じ生徒の番号が重複しています。名簿を確認し、配置し直してください。';
+        placed.add(id);
+    }
+    const missing = rosterIds.size - placed.size;
+    if (missing) return `未配置の生徒が${missing}名います（${placed.size}/${rosterIds.size}名配置済み）。有効座席数を確認し、整列またはシャッフルで配置し直してください。`;
+    return '';
+}
+
+function refreshAssignmentNotice() {
+    const error = getAssignmentIntegrityError();
+    if (error) showAlert(error);
+    else hideAlert();
+}
+
 function commitSeats() {
     if (!previewAssignment) return;
-    const rosterIds = currentStudents.map(student => normalizeRosterId(student.id));
-    const seatIds = previewAssignment.filter(Boolean).map(student => normalizeRosterId(student.id));
-    const knownIds = new Set(rosterIds);
-    if (knownIds.has('') || knownIds.size !== rosterIds.length || new Set(seatIds).size !== seatIds.length ||
-        seatIds.some(id => !knownIds.has(id)) || previewAssignment.length !== TOTAL_SEATS ||
-        previewAssignment.some((student, index) => student && inactiveSeats.has(index))) {
-        return showAlert('配置に重複した番号、名簿にない番号、または無効な座席があります。名簿と配置を確認してください。');
-    }
+    const error = getAssignmentIntegrityError(previewAssignment);
+    if (error) return showAlert(error);
     if (previewAssignment === sortPreview && !validateSortAssignment(previewAssignment)) {
         return showAlert('番号順の配置が必須ルールを満たしません。配置内容を確認してください。');
     }
@@ -7258,7 +7301,8 @@ function buildAssignmentFromExcelImport(state) {
 function confirmExcelImport() {
     if (!excelImportState || !excelImportState.resolved.length) return;
     const { assignment, inactiveSeats: inactive } = buildAssignmentFromExcelImport(excelImportState);
-    previewInactiveSeatsBackup = new Set(inactiveSeats);
+    clearManualMoveSelection({ render: false, hideMessage: false });
+    if (!previewInactiveSeatsBackup) previewInactiveSeatsBackup = new Set(inactiveSeats);
     inactiveSeats = inactive;
     previewAssignment = assignment;
     pendingHistoryMemoOnCommit = EXCEL_IMPORT_MEMO;
@@ -7632,12 +7676,17 @@ function evaluateRelocationBeforeConfirm(assignment, fromIdx, toIdx) {
 
 function clearManualMoveSelection(options = {}) {
     const { render = true, hideMessage = true } = options;
+    const wasEditing = document.body.classList.contains('editing-inactive-seats');
+    if (wasEditing) {
+        document.body.classList.remove('editing-inactive-seats');
+        document.getElementById('btn-edit-inactive').setAttribute('aria-pressed', 'false');
+    }
     manualMoveSourceIdx = null;
     if (manualMoveEscListener) {
         document.removeEventListener('keydown', manualMoveEscListener);
         manualMoveEscListener = null;
     }
-    if (hideMessage) hideAlert();
+    if (hideMessage || wasEditing) hideAlert();
     if (render) renderAssignments();
 }
 
@@ -7675,8 +7724,6 @@ function applyPreviewRelocation(fromIdx, toIdx) {
     assignment[toIdx] = student;
     inactiveSeats.add(fromIdx);
     inactiveSeats.delete(toIdx);
-    inactiveSeatBackup.delete(fromIdx);
-    inactiveSeatBackup.delete(toIdx);
     manualSwapUndoStack.push({ type: 'relocate', fromIdx, toIdx });
     invalidateManualSwapEvalCache();
     updateManualSwapUndoButton();
@@ -7696,7 +7743,7 @@ function requestManualRelocation(fromIdx, toIdx) {
         doMove();
         return;
     }
-    if (evalResult.kind === 'error') return;
+    if (evalResult.kind === 'error') return showAlert('移動できません。固定席や座席指定、空席設定を確認してください。');
     if (evalResult.kind === 'hard') {
         showSwapConfirmModal('hard', evalResult.message, '移動を実行する', doMove, () => {}, '移動の警告');
         return;
@@ -7761,12 +7808,15 @@ function getCurrentAssignmentForDrag() {
 }
 
 function applyPreviewSwap(idx1, idx2) {
+    const source = getCurrentAssignmentForDrag();
+    if (inactiveSeats.has(idx1) || inactiveSeats.has(idx2) || !source[idx1] || !source[idx2]) return;
     sortPreview = null;
     if (!previewAssignment) {
         previewAssignment = [...seatAssignment];
         setActionButtons(true, false);
     }
     const arr = previewAssignment;
+    hideAlert();
     const temp = arr[idx1];
     arr[idx1] = arr[idx2];
     arr[idx2] = temp;
@@ -7779,6 +7829,7 @@ function applyPreviewSwap(idx1, idx2) {
 
 function undoLastManualSwap() {
     if (!previewAssignment || manualSwapUndoStack.length === 0) return;
+    hideAlert();
     const last = manualSwapUndoStack.pop();
     if (last.type === 'relocate') {
         const student = previewAssignment[last.toIdx];
@@ -7787,8 +7838,6 @@ function undoLastManualSwap() {
             previewAssignment[last.fromIdx] = student;
             inactiveSeats.delete(last.fromIdx);
             inactiveSeats.add(last.toIdx);
-            inactiveSeatBackup.delete(last.fromIdx);
-            inactiveSeatBackup.delete(last.toIdx);
             invalidateManualSwapEvalCache();
             updateCounters();
         }
@@ -7806,7 +7855,7 @@ function undoLastManualSwap() {
 function dragStart(e, i) {
     if (seatTouchGesture) { e.preventDefault(); return; }
     clearSeatDragGhost();
-    if (document.body.classList.contains('print-mode') || exceptionMode || inactiveSeats.has(i)) {
+    if (document.body.classList.contains('print-mode') || document.body.classList.contains('editing-inactive-seats') || exceptionMode || inactiveSeats.has(i)) {
         e.preventDefault();
         return;
     }
@@ -7900,7 +7949,7 @@ function drop(e, targetIdx) {
 
 // マウスとタッチで、条件評価・確認・Undo の経路を共用する。
 function requestSeatDrop(fromIdx, targetIdx) {
-    if (document.body.classList.contains('print-mode') || exceptionMode) return;
+    if (document.body.classList.contains('print-mode') || document.body.classList.contains('editing-inactive-seats') || exceptionMode) return;
     if (fromIdx === null || fromIdx === targetIdx || inactiveSeats.has(fromIdx)) return;
 
     const assignment = getCurrentAssignmentForDrag();
@@ -8070,7 +8119,8 @@ function loadCurrentClassData() {
                 } catch (error) { reportSaveFailure(error); }
             }
         });
-    } else hideAlert();
+    } else if (seatAssignment.some(Boolean)) refreshAssignmentNotice();
+    else hideAlert();
 }
 
 function updateHistorySelect() {
@@ -8133,11 +8183,14 @@ function applyHistorySelectionToBoard() {
         clearManualMoveSelection({ render: false, hideMessage: false });
 
         previewAssignment = null;
+        if (previewInactiveSeatsBackup) inactiveSeats = previewInactiveSeatsBackup;
         previewInactiveSeatsBackup = null;
         pendingHistoryMemoOnCommit = null;
         clearManualSwapUndoStack();
         setActionButtons(false, false);
+        updateCounters();
         renderAssignments();
+        refreshAssignmentNotice();
         return;
     }
     const history = histories[selectedIndex];
@@ -8169,6 +8222,7 @@ function applyHistorySelectionToBoard() {
     sel.dataset.appliedValue = selectedIndex;
     updateCounters();
     renderAssignments();
+    refreshAssignmentNotice();
 }
 
 /** 履歴選択に合わせてメモ入力欄を同期（プログラム更新時は座席は触らない） */
@@ -8824,6 +8878,8 @@ function planSeatResize(cols, rows) {
     return {ok:true, assignment, inactiveSeats:nextInactive, clearPlacement};
 }
 function updateSeatSizeButton() {
+    const edit = document.getElementById('btn-edit-inactive');
+    if (edit) edit.disabled = isCalculating || exceptionMode;
     const button = document.getElementById('btn-seat-size');
     if (button) { button.textContent = `座席数 ${NUM_COLS}×${NUM_ROWS}`; button.disabled = isCalculating || exceptionMode; }
 }
@@ -8872,7 +8928,7 @@ async function applySeatResize() {
         }
         clearManualMoveSelection({render:false,hideMessage:false});invalidateManualSwapEvalCache();
         previewAssignment=null;previewInactiveSeatsBackup=null;clearPendingHistoryShuffleMeta();pendingHistoryMemoOnCommit=null;
-        clearManualSwapUndoStack();inactiveSeatBackup.clear();currentExceptions.clear();shuffleCandidates=[];lastShuffleLog=null;
+        clearManualSwapUndoStack();currentExceptions.clear();shuffleCandidates=[];lastShuffleLog=null;
         setGridDimensions(cols,rows);seatAssignment=plan.assignment;inactiveSeats=plan.inactiveSeats;
         printSeatGaps=gaps;initGrid();setActionButtons(false,false);updateCounters();updateSeatSizeButton();
         updateHistorySelect();

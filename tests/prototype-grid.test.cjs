@@ -99,7 +99,7 @@ test('class and confirmed history serialize grid dimensions',()=>{
     s.run('seatAssignment=Array(80).fill(null);inactiveSeats.clear()');
     s.context.saveCurrentClassData();const data=JSON.parse(s.storage.get(s.run('PREFIX')+'data_test'));
     assert.equal(data.cols,8);assert.equal(data.rows,10);assert.equal(data.assignment.length,80);
-    s.run('previewAssignment=seatAssignment.slice();getPreviewPointDetails=()=>null');
+    s.run('previewAssignment=seatAssignment.slice();previewAssignment.splice(0,2,...currentStudents);getPreviewPointDetails=()=>null');
     s.context.commitSeats();assert.deepEqual(s.json('getHistoryDimensions(histories[0])'),{cols:8,rows:10});
 });
 test('selected history must match current dimensions, placement and inactive seats',()=>{

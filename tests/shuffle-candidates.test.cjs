@@ -150,9 +150,9 @@ test('a rejected shuffle re-enables candidate navigation', async () => {
     assert.equal(s.elements.get('btn-candidate-older').disabled, false);
 });
 
-test('clicking an empty seat preserves candidate edits and cancellation keeps committed vacancies', () => {
+test('editing an empty seat preserves candidate edits and cancellation keeps committed vacancies', () => {
     const s = setup(); s.record(1);
-    s.run('getSeatElement = () => ({classList:{add(){},remove(){}}})');
+    s.run('document.body.classList.contains = name => name === "editing-inactive-seats"');
     s.context.handleSeatClick(40);
     assert.deepEqual(s.snapshot('shuffleCandidates[0].inactiveSeats'), [41, 40]);
     const stored = JSON.parse(s.storage.get(s.run('PREFIX') + 'data_test'));
