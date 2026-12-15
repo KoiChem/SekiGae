@@ -528,15 +528,17 @@
 
         <div style="display:flex; flex-direction:column; gap: 15px;">
             <div class="panel">
-                <h2>全体ルール設定（必須ルール）</h2>
-                <textarea id="overall-rules" style="height: 90px; width:100%;" placeholder="例: @25(1,4,5) / @1A(a1,b5) / NG(23xx,23yy)"></textarea>
+                <h2><label for="overall-rules">全体ルール設定（必須ルール）</label></h2>
+                <textarea id="overall-rules" aria-describedby="ng-rule-status" style="height: 90px; width:100%;" placeholder="1行に1件。例：NG(01,02)"></textarea>
+                <div id="ng-rule-status" role="status" style="font-size:0.9em; overflow-wrap:anywhere;" hidden></div>
                 <div style="font-size:0.8em; color:#555; margin-top:5px; line-height:1.4;">
                     <b>【設定例】 (@番号prefix(...))　prefix は英数字（例: 25、1A、3F）</b><br>
                     ・<code>@25(1,4,5)</code> (25始まりを1/4/5行のどこか)<br>
                     ・<code>@25(b,c,f)</code> (25始まりをb/c/f列のどこか)<br>
                     ・<code>@25(a1,b5)</code> (25始まりをa1/b5席のどちらか)<br>
                     ・<code>@1A(a1,b5)</code> (1Aで始まる番号をa1/b5のどちらか等)<br>
-                    ・<code>NG(23xx,23yy)</code> (23xxと23yyを8近傍で隣接禁止)<br>
+                    ・<code>NG(01,02)</code>（前後・左右・斜めの隣接を禁止。1行に1組）<br>
+                    ・<code>NG(1*,2*)</code>（1で始まる番号と2で始まる番号を離す）<br>
                     ※備考欄（@指定）・全体ルール・市松はすべて必須ルールです。競合時は配置できません。<br>
                     ※机ペア相手（a-b / c-d / e-f）の重複回避は、配置調整時の優先ルールで扱います。
                 </div>
@@ -687,7 +689,7 @@
 
             <details class="technical-note">
                 <summary>配置調整のしくみ（技術情報）</summary>
-                <p>NGペア（8近傍への隣接禁止）は、候補から除外する必須ルールです。そのうえで、前列・後列・過去ペア・窓側／廊下側・過去座席のポイントを生徒ごとに集計します。最終配置は、最大個人ポイント→個人ポイントの分布→総合ポイントの順で比較します。初期候補を複数作成して調整を重ね、総合ポイントが0なら早期終了します。</p>
+                <p>シャッフルは、履歴を見て偏りを抑える配置提案です。NGの相手を隣り合わせにしません。そのうえで、前列・後列・過去ペア・窓側／廊下側・過去座席のポイントを生徒ごとに集計します。最終配置は、最大個人ポイント→個人ポイントの分布→総合ポイントの順で比較します。初期候補を複数作成して調整を重ね、総合ポイントが0なら早期終了します。</p>
             </details>
         </div>
     </div>

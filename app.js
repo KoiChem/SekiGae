@@ -10,7 +10,7 @@ function normalizeInputText(str) {
     if(!str) return '';
     return str.replace(/[Ａ-Ｚａ-ｚ０-９]/g, function(s) {
         return String.fromCharCode(s.charCodeAt(0) - 0xFEE0);
-    }).replace(/（/g, '(').replace(/）/g, ')').replace(/、/g, ',').replace(/。/g, '.').toLowerCase();
+    }).replace(/（/g, '(').replace(/）/g, ')').replace(/[、，]/g, ',').replace(/＊/g, '*').replace(/。/g, '.').toLowerCase();
 }
 const normalizeStr = normalizeInputText;
 
@@ -269,7 +269,7 @@ const SAMPLE_BACKUP_URL = './meibo_sample.json';
 const UI_LAYOUT_STORAGE_KEY = `${PREFIX}ui_layout`;
 let NUM_COLS = 6, NUM_ROWS = 7, TOTAL_SEATS = 42;
 let COLS_LABELS = ['a','b','c','d','e','f'];
-const SHUFFLE_ALGORITHM_VERSION = 'seed-v8-history-edges-and-search-exit';
+const SHUFFLE_ALGORITHM_VERSION = 'seed-v9-two-row-history-and-placement-exemptions';
 const UINT32_MAX = 0xFFFFFFFF;
 /**
  * 初期解を広く生成してから、品質上位と配置が異なる候補だけを焼きなましへ進める。
@@ -671,8 +671,16 @@ function initFormArrowNavigation() {
         scoreTable.addEventListener('input', onSoftScoreTableInput, true);
         scoreTable.addEventListener('focusout', onSoftScoreTableFocusOut, true);
     }
+    const rules = document.getElementById('overall-rules');
+    rules.addEventListener('input', e => { if (!e.isComposing) updateNgRuleStatus(); });
+    rules.addEventListener('compositionend', updateNgRuleStatus);
+    new MutationObserver(updateNgRuleStatus).observe(getRosterTableBody(), { childList: true });
     const studentsTable = document.getElementById('students-table');
     if (studentsTable) {
+        studentsTable.addEventListener('input', e => {
+            if (!e.isComposing && getRosterEditableCell(e.target)?.cellIndex === 0) updateNgRuleStatus();
+        });
+        studentsTable.addEventListener('compositionend', updateNgRuleStatus);
         studentsTable.addEventListener('keydown', onStudentsTableKeydown, true);
         studentsTable.addEventListener('focusin', onStudentsTableFocusIn, true);
         studentsTable.addEventListener('focusout', onStudentsTableFocusOut, true);
@@ -1276,6 +1284,13 @@ function getShuffleCandidateContextKey() {
     });
 }
 
+// 氏名訂正だけなら手動で承認済みの例外を維持する。必須条件を編集したときだけ候補を再検証。
+let previewMandatoryRuleKey = '';
+function getMandatoryRuleKey() {
+    return JSON.stringify([normalizeStr(document.getElementById('overall-rules').value.trim()),
+        currentStudents.map(s => [normalizeRosterId(s.id), normalizeStr(s.flags || '')])]);
+}
+
 function recordShuffleCandidate() {
     if (!previewAssignment || !pendingHistoryShuffleMeta) return;
     const candidate = normalizeShuffleCandidate({
@@ -1288,6 +1303,7 @@ function recordShuffleCandidate() {
         exceptions: Array.from(currentExceptions)
     });
     if (!candidate) return;
+    previewMandatoryRuleKey = getMandatoryRuleKey();
     shuffleCandidates.unshift(candidate);
     shuffleCandidates = shuffleCandidates.slice(0, SHUFFLE_CANDIDATE_LIMIT);
     shuffleCandidateIndex = 0;
@@ -1328,6 +1344,8 @@ async function restoreShuffleCandidate(index) {
     if (isCalculating || exceptionMode || !Number.isInteger(index)) return false;
     const candidate = shuffleCandidates[index];
     if (!candidate) return false;
+    const ruleError = getRosterRuleError();
+    if (ruleError) { showAlert(ruleError); return false; }
     const candidateIds = candidate.assignment.filter(Boolean).map(s => s.id);
     if (candidate.contextKey !== getShuffleCandidateContextKey()
         || candidateIds.length !== currentStudents.length
@@ -1344,6 +1362,7 @@ async function restoreShuffleCandidate(index) {
     inactiveSeats = new Set(candidate.inactiveSeats);
     previewAssignment = JSON.parse(JSON.stringify(candidate.assignment));
     shuffleCandidateIndex = index;
+    previewMandatoryRuleKey = getMandatoryRuleKey();
     pendingHistoryMemoOnCommit = null;
     pendingHistoryShuffleMeta = {
         seed: candidate.seed,
@@ -1380,6 +1399,7 @@ function createShuffleRun(seed = createAutomaticShuffleSeed()) {
 }
 
 function clearPendingHistoryShuffleMeta() {
+    previewMandatoryRuleKey = '';
     pendingHistoryShuffleMeta = null;
     shuffleCandidateIndex = -1;
 }
@@ -2425,48 +2445,36 @@ function normalizeRosterId(id) {
 
 function validateRosterSaveConstraints(tempStudents, rulesText) {
     const ids = new Set();
-    for (const student of tempStudents) {
+    for (const [studentIndex, student] of tempStudents.entries()) {
         const id = normalizeRosterId(student.id);
-        if (!id) return { ok: false, html: '番号が空欄の生徒がいます。番号を入力してください。' };
-        if (ids.has(id)) return { ok: false, html: `番号「${student.id}」が重複しています。` };
+        if (!id) return { ok: false, field: 'id', studentIndex, html: '番号が空欄の生徒がいます。番号を入力してください。' };
+        if (ids.has(id)) return { ok: false, field: 'id', studentIndex, html: `番号「${student.id}」が重複しています。` };
         ids.add(id);
     }
-    const parsedRuleSet = parseOverallRulesText(rulesText);
+    const parsedRuleSet = parseOverallRulesText(rulesText, tempStudents);
     if (parsedRuleSet.errors.length > 0) {
-        return { ok: false, html: `全体ルールの記法エラー：<br>${parsedRuleSet.errors.join('<br>')}` };
+        return { ok: false, field: 'overall-rules', html: `全体ルールのエラー：<br>${parsedRuleSet.errors.join('<br>')}` };
     }
 
-    const parseErrStudents = [];
-    tempStudents.forEach(s => {
-        const personal = parsePersonalRuleConstraints(s.flags);
-        if (personal.errors.length > 0) parseErrStudents.push({ ...s, _parseErrors: personal.errors });
-    });
-    if (parseErrStudents.length > 0) {
-        const detail = parseErrStudents.slice(0, 5).map(s => `${s.id} ${s.name}: ${s._parseErrors.join(' / ')}`).join('<br>');
-        return { ok: false, html: `備考欄の記法エラー：<br>${detail}${parseErrStudents.length > 5 ? '<br>…' : ''}` };
-    }
-
-    const studentByNormalizedId = new Map();
-    tempStudents.forEach(s => {
-        const id = String(s.id || '').trim();
-        if (id) studentByNormalizedId.set(id.toLowerCase(), s);
-    });
-    const invalidNgTargets = [];
-    tempStudents.forEach(s => {
-        const sourceId = String(s.id || '').trim();
-        const personal = parsePersonalRuleConstraints(s.flags);
+    const errors = [];
+    let firstErrorIndex;
+    tempStudents.forEach((student, index) => {
+        const personal = parsePersonalRuleConstraints(student.flags);
+        const issues = personal.errors;
         personal.ngIds.forEach(targetId => {
-            const target = studentByNormalizedId.get(String(targetId).toLowerCase());
-            if (!target) invalidNgTargets.push(`${sourceId} ${s.name}: NG(${targetId}) の番号が名簿にありません`);
-            else if (String(target.id).toLowerCase() === sourceId.toLowerCase()) invalidNgTargets.push(`${sourceId} ${s.name}: 自分自身を NG(${targetId}) に指定できません`);
+            const id = normalizeRosterId(targetId);
+            if (!ids.has(id)) issues.push(`NG(${targetId}) の番号が名簿にありません`);
+            else if (normalizeRosterId(student.id) === id) issues.push(`自分自身を NG(${targetId}) に指定できません`);
         });
+        if (issues.length) {
+            firstErrorIndex ??= index;
+            errors.push(`${student.id} ${student.name}: ${issues.join(' / ')}`);
+        }
     });
-    if (invalidNgTargets.length > 0) {
-        return {
-            ok: false,
-            html: `備考欄のNG指定エラー：<br>${invalidNgTargets.slice(0, 5).join('<br>')}${invalidNgTargets.length > 5 ? '<br>…' : ''}`
-        };
-    }
+    if (errors.length) return {
+        ok: false, field: 'flags', studentIndex: firstErrorIndex,
+        html: `備考欄の指定エラー：<br>${errors.slice(0, 5).join('<br>')}${errors.length > 5 ? '<br>…' : ''}`
+    };
 
     const placementRules = parsedRuleSet.placementRules;
     const conflicts = [];
@@ -2482,10 +2490,17 @@ function validateRosterSaveConstraints(tempStudents, rulesText) {
         const detail = conflicts.slice(0, 8).map(x => `${x.id} ${x.name}`).join('、');
         return {
             ok: false,
+            field: 'flags', studentIndex: tempStudents.indexOf(conflicts[0]),
             html: `全体ルールの行・列指定と備考欄の座席指定が論理的に矛盾しています。<br>${detail}${conflicts.length > 8 ? ' ほか' : ''}`
         };
     }
     return { ok: true };
+}
+
+// 既存クラス・旧バックアップは現在の入力検証を経由していないことがある。
+function getRosterRuleError(students = currentStudents) {
+    const result = validateRosterSaveConstraints(students, document.getElementById('overall-rules').value);
+    return result.ok ? '' : '名簿管理で修正してください。\n' + result.html.replace(/<br>/g, '\n');
 }
 
 function countActiveSeatsInRow(row) {
@@ -4498,11 +4513,12 @@ function parsePersonalRuleConstraints(flagsText) {
     return parsed;
 }
 
-function parseOverallRulesText(rulesText) {
+function parseOverallRulesText(rulesText, students) {
     const placementRules = [];
     const ngRules = [];
     const errors = [];
-    if (!rulesText) return { placementRules, ngRules, errors };
+    const ngPairsMap = students && Object.fromEntries(students.map(s => [s.id, new Set()]));
+    if (!rulesText) return { placementRules, ngRules, errors, ngPairsMap };
     rulesText.split('\n').forEach((rawLine, idx) => {
         const line = normalizeStr(rawLine.trim());
         if (!line) return;
@@ -4516,14 +4532,52 @@ function parseOverallRulesText(rulesText) {
             }
             return;
         }
-        match = line.match(/^ng\(([^,()]+),([^()]+)\)$/);
+        match = line.match(/^ng\(([^()]*)\)$/);
         if (match) {
-            ngRules.push([match[1].trim(), match[2].trim()]);
+            const targets = match[1].split(',').map(id => id.trim());
+            if (targets.length !== 2 || targets.some(id => !id)) {
+                const example = targets.length > 2
+                    ? '3人全員を互いに離す例：NG(01,02)、NG(01,03)、NG(02,03) を別々の行に書きます。'
+                    : '例：NG(01,02)';
+                errors.push(`${idx + 1}行目: NGは1行に2つの番号またはグループを指定してください。${example}`);
+                return;
+            }
+            ngRules.push(targets);
+            if (students) {
+                const error = addGlobalNgPairs(ngPairsMap, students, targets);
+                if (error) errors.push(`${idx + 1}行目: ${error}`);
+            }
             return;
         }
         errors.push(`${idx + 1}行目: 記法エラー (${rawLine.trim()})`);
     });
-    return { placementRules, ngRules, errors };
+    return { placementRules, ngRules, errors, ngPairsMap };
+}
+
+// 名簿編集時の表示・保存時の検証・配置時の判定で同じ双方向の組を使う。
+function updateNgRuleStatus() {
+    const field = document.getElementById('overall-rules');
+    const status = document.getElementById('ng-rule-status');
+    if (!field || !status) return;
+    const students = field.value.trim() ? buildTempStudentsFromRosterTable() : [];
+    const parsed = parseOverallRulesText(field.value, students);
+    let message = parsed.errors[0] || '';
+    let valid = false;
+    if (!message && parsed.ngRules.length) {
+        const ids = new Set(students.map(s => normalizeRosterId(s.id)));
+        if (ids.has('') || ids.size !== students.length) {
+            message = '全体NGの集計には、名簿の番号の空欄・重複を直してください。';
+        } else {
+            const matched = Object.values(parsed.ngPairsMap).filter(peers => peers.size);
+            const pairs = matched.reduce((sum, peers) => sum + peers.size, 0) / 2;
+            valid = true;
+            message = `全体NGの適用：${matched.length}名・${pairs}組`;
+        }
+    }
+    field.setAttribute('aria-invalid', String(parsed.errors.length > 0));
+    status.style.color = valid ? '#205c44' : '#a32a20';
+    status.textContent = message;
+    status.hidden = !message;
 }
 
 // --- 整列アルゴリズム ---
@@ -4550,15 +4604,8 @@ function updateSortHighlight() {
 
 function validateForSort() {
     if (currentStudents.length === 0) { showAlert('名簿が空です。名簿管理タブから入力してください。'); return false; }
-    const idSet = new Set(); const duplicates = []; let hasEmpty = false;
-    currentStudents.forEach(s => {
-        const id = s.id.trim();
-        if (!id) hasEmpty = true;
-        else if (idSet.has(id)) { if(!duplicates.includes(id)) duplicates.push(id); }
-        else idSet.add(id);
-    });
-    if (hasEmpty) { showAlert('エラー：番号が空欄の生徒がいます。名簿を修正してから実行してください。'); return false; }
-    if (duplicates.length > 0) { showAlert(`エラー：番号が重複している生徒がいます（${duplicates.join(', ')}）。名簿を修正してください。`); return false; }
+    const error = getRosterRuleError();
+    if (error) { showAlert(error); return false; }
     return true;
 }
 
@@ -4566,10 +4613,9 @@ let sortPreview = null;
 
 function validateSortAssignment(assignment) {
     const rules = document.getElementById('overall-rules').value.trim();
+    if (getRosterRuleError()) return false;
     const parsed = parseOverallRulesText(rules);
-    if (parsed.errors.length) return false;
     const students = currentStudents.map(student => ({ ...student }));
-    if (students.some(student => parsePersonalRuleConstraints(student.flags).errors.length)) return false;
     assignPlacementRulesToStudents(students, parsed);
     if (!prepareStudentSeatConstraintsSilent(students, false, getGridBoundaries())) return false;
     const ng = buildNgPairsMap(students, rules);
@@ -4644,7 +4690,7 @@ function getGridBoundaries() {
 
 /**
  * 指定により自由に選べない優先ルールを、評価項目ごとに除外する。
- * 窓側・廊下側は従来互換のため、備考欄の指定全般と全体ルールの座席指定のみを除外する。
+ * 前後・窓・廊下は個別と全体で同じ扱いにする。NGだけなら免除しない。
  */
 function getStudentFairnessExemptions(student) {
     const personal = parsePersonalRuleConstraints(student.flags || '');
@@ -4656,7 +4702,7 @@ function getStudentFairnessExemptions(student) {
     return {
         frontBack: personal.hasHardRule || hasOverallPlacement,
         pastSeat: hasSeatPlacement,
-        edge: personal.hasHardRule || overallRules.some(rule => rule.kind === 'seat')
+        edge: personal.hasHardRule || hasOverallPlacement
     };
 }
 
@@ -4724,6 +4770,11 @@ function buildAdjacentIncludingDiagonalMap() {
         return neighbors;
     });
 }
+// 各列の有効な端とその隣の行。途中の無効席を飛ばして3行目までは広げない。
+function inEndRows(row, end, direction) {
+    return end >= 0 && (row === end || row === end + direction);
+}
+
 function buildPastConstraintMaps(students, historyList) {
     const maps = {
         pastPairsMap: {},
@@ -4742,6 +4793,7 @@ function buildPastConstraintMaps(students, historyList) {
         maps.pastCorridor[student.id] = [];
     });
 
+    const ids = new Map(students.map(student => [normalizeRosterId(student.id), student.id]));
     historyList.forEach((history, depth) => {
         const {cols, rows} = getHistoryDimensions(history);
         const total = cols * rows;
@@ -4761,15 +4813,15 @@ function buildPastConstraintMaps(students, historyList) {
         }
         const singleHistCol = historyMinCol === historyMaxCol;
         for (let i = 0; i < total; i++) {
-            if (!history.assignment[i]) continue;
-            const studentId = history.assignment[i].id;
+            if (historyInactive.has(i) || !history.assignment[i]) continue;
+            const studentId = ids.get(normalizeRosterId(history.assignment[i].id));
             // 現在の名簿に存在しない過去の生徒は無視する（名簿変更後の旧履歴に対する防御）
-            if (!maps.pastSeatsMap[studentId]) continue;
+            if (studentId == null) continue;
             if (sameGridDimensions(history)) maps.pastSeatsMap[studentId].push({ seatIdx: i, depth: depth });
             const row = Math.floor(i / cols);
             const col = i % cols;
-            if (row === historyMinRowByCol[col]) maps.pastFront[studentId].push(depth);
-            if (row === historyMaxRowByCol[col]) maps.pastBack[studentId].push(depth);
+            if (inEndRows(row, historyMinRowByCol[col], 1)) maps.pastFront[studentId].push(depth);
+            if (inEndRows(row, historyMaxRowByCol[col], -1)) maps.pastBack[studentId].push(depth);
             if (col === historyMinCol) {
                 if (historyEdgeMin === EDGE_WINDOW) maps.pastWindow[studentId].push(depth);
                 else maps.pastCorridor[studentId].push(depth);
@@ -4779,9 +4831,9 @@ function buildPastConstraintMaps(students, historyList) {
                 else maps.pastCorridor[studentId].push(depth);
             }
             for (let j = i + 1; j < total; j++) {
-                if (history.assignment[j] && isPairInGrid(i, j, cols)) {
-                    const partnerId = history.assignment[j].id;
-                    if (!maps.pastPairsMap[studentId] || !maps.pastPairsMap[partnerId]) continue;
+                if (history.assignment[j] && isPairInGrid(i, j, cols) && !historyInactive.has(j)) {
+                    const partnerId = ids.get(normalizeRosterId(history.assignment[j].id));
+                    if (partnerId == null || partnerId === studentId) continue;
                     maps.pastPairsMap[studentId].push({ partnerId: partnerId, depth: depth });
                     maps.pastPairsMap[partnerId].push({ partnerId: studentId, depth: depth });
                 }
@@ -4798,41 +4850,38 @@ function ngWildcardPatternToRegex(pattern) {
     return new RegExp(`^${escaped.join('.*')}$`, 'i');
 }
 
+function addGlobalNgPairs(map, students, targets) {
+    const matches = targets.map(pattern => {
+        const regex = ngWildcardPatternToRegex(pattern);
+        return students.filter(s => regex.test(normalizeRosterId(s.id)));
+    });
+    const missing = matches.findIndex(group => !group.length);
+    if (missing >= 0) {
+        const target = targets[missing];
+        return target.includes('*') ? `「${target}」に一致する生徒は0名です。` : `番号「${target}」が名簿にありません。`;
+    }
+    let hasPair = false;
+    for (const a of matches[0]) {
+        for (const b of matches[1]) {
+            if (normalizeRosterId(a.id) === normalizeRosterId(b.id)) continue;
+            map[a.id].add(b.id);
+            map[b.id].add(a.id);
+            hasPair = true;
+        }
+    }
+    return hasPair ? '' : '同じ生徒同士のため対象は0組です。異なる相手を指定してください。';
+}
+
 function buildNgPairsMap(students, rulesText) {
-    const map = {};
-    students.forEach(student => { map[student.id] = new Set(); });
-    const addNgPair = (idA, idB) => {
-        if (!idA || !idB || idA === idB) return;
-        if (!map[idA] || !map[idB]) return;
-        map[idA].add(idB);
-        map[idB].add(idA);
-    };
-    const globalNgRules = parseOverallRulesText(rulesText).ngRules;
-    globalNgRules.forEach(pair => {
-        const [left, right] = pair;
-        const leftRegex = ngWildcardPatternToRegex(left);
-        const rightRegex = ngWildcardPatternToRegex(right);
-        students.forEach(a => {
-            students.forEach(b => {
-                if (a.id === b.id) return;
-                const aid = String(a.id ?? '');
-                const bid = String(b.id ?? '');
-                if ((leftRegex.test(aid) && rightRegex.test(bid)) || (leftRegex.test(bid) && rightRegex.test(aid))) {
-                    addNgPair(a.id, b.id);
-                }
-            });
-        });
-    });
-    const studentIdByNormalizedId = new Map();
-    students.forEach(student => {
-        const id = String(student.id || '').trim();
-        if (id) studentIdByNormalizedId.set(id.toLowerCase(), student.id);
-    });
+    const { ngPairsMap: map } = parseOverallRulesText(rulesText, students);
+    const byId = new Map(students.map(s => [normalizeRosterId(s.id), s.id]));
     students.forEach(student => {
         const personal = parsePersonalRuleConstraints(student.flags || '');
         personal.ngIds.forEach(targetId => {
-            const resolvedTargetId = studentIdByNormalizedId.get(String(targetId).toLowerCase());
-            if (resolvedTargetId != null) addNgPair(student.id, resolvedTargetId);
+            const target = byId.get(normalizeRosterId(targetId));
+            if (target == null || target === student.id) return;
+            map[student.id].add(target);
+            map[target].add(student.id);
         });
     });
     return map;
@@ -5376,8 +5425,8 @@ function analyzeSoftConstraintsWithContext(assignment, context) {
         const exemptions = student.fairnessExemptions || getStudentFairnessExemptions(student);
         const colMinR = context.currMinRByCol[col];
         const colMaxR = context.currMaxRByCol[col];
-        if (colMinR >= 0 && (row === colMinR || row === colMinR + 1)) applyFrontPenalty(student, !exemptions.frontBack);
-        if (colMaxR >= 0 && (row === colMaxR || row === colMaxR - 1)) applyBackPenalty(student, !exemptions.frontBack);
+        if (inEndRows(row, colMinR, 1)) applyFrontPenalty(student, !exemptions.frontBack);
+        if (inEndRows(row, colMaxR, -1)) applyBackPenalty(student, !exemptions.frontBack);
         if (!exemptions.edge) {
             if (col === b.currMinC) {
                 if (context.edgeMin === EDGE_WINDOW) {
@@ -6098,21 +6147,9 @@ function openCheckerboardPatternModalImpl() {
 
     if (currentStudents.length === 0) return showAlert('名簿が空です。名簿管理タブから入力してください。');
 
-    // 番号の空欄・重複チェック（prepareShuffle と同等）
-    const idSet = new Set(); const dups = []; let hasEmpty = false;
-    currentStudents.forEach(s => {
-        const id = (s.id || '').trim();
-        if (!id) { hasEmpty = true; return; }
-        if (idSet.has(id)) { if (!dups.includes(id)) dups.push(id); } else idSet.add(id);
-    });
-    if (hasEmpty) return showAlert('番号が空欄の生徒がいます。名簿を修正してから実行してください。');
-    if (dups.length > 0) return showAlert(`番号が重複している生徒がいます（${dups.join(', ')}）。名簿を修正してください。`);
-
-    const rulesText = document.getElementById('overall-rules').value.trim();
-    const parsedRuleSet = parseOverallRulesText(rulesText);
-    if (parsedRuleSet.errors.length > 0) {
-        return showAlert(['全体ルールの記法エラー：', ...parsedRuleSet.errors].join('\n'));
-    }
+    const ruleError = getRosterRuleError();
+    if (ruleError) return showAlert(ruleError);
+    const parsedRuleSet = parseOverallRulesText(document.getElementById('overall-rules').value);
 
     const activeCount = TOTAL_SEATS - inactiveSeats.size;
     const tempStudents = JSON.parse(JSON.stringify(currentStudents));
@@ -6187,6 +6224,9 @@ async function prepareShuffle(isCheckerboard, opts = {}) {
         guardBothEdgesWindowForShuffle(() => { prepareShuffle(isCheckerboard, { skipEdgeGuard: true }); });
         return;
     }
+    if (currentStudents.length === 0) return showAlert('名簿が空です。名簿管理タブから入力してください。');
+    const ruleError = getRosterRuleError();
+    if (ruleError) return showAlert(ruleError);
     const shuffleRun = createShuffleRun();
     if (!shuffleRun) return;
     clearManualMoveSelection({ render: false, hideMessage: false });
@@ -6197,58 +6237,19 @@ async function prepareShuffle(isCheckerboard, opts = {}) {
     // 非市松シャッフルではオフセットを使わないため確実に0へ。市松モードは openCheckerboardPatternModal が事前にセット済み。
     if (!isCheckerboard) checkerboardOffset = 0;
     invalidateManualSwapEvalCache();
-    if(currentStudents.length === 0) { isCalculating = false; return showAlert('名簿が空です。名簿管理タブから入力してください。'); }
-
-    // 番号の空欄・重複チェック（履歴突き合わせやNG処理が同一IDで衝突するのを防ぐ）
-    {
-        const idSet = new Set();
-        const dups = [];
-        let hasEmpty = false;
-        currentStudents.forEach(s => {
-            const id = normalizeRosterId(s.id);
-            if (!id) { hasEmpty = true; return; }
-            if (idSet.has(id)) { if (!dups.includes(id)) dups.push(id); }
-            else idSet.add(id);
-        });
-        if (hasEmpty) { isCalculating = false; return showAlert('番号が空欄の生徒がいます。名簿を修正してから実行してください。'); }
-        if (dups.length > 0) { isCalculating = false; return showAlert(`番号が重複している生徒がいます（${dups.join(', ')}）。名簿を修正してください。`); }
-    }
-
     cancelExceptionMode();
 
     const tempStudents = JSON.parse(JSON.stringify(currentStudents));
     const rulesText = document.getElementById('overall-rules').value.trim();
     const parsedRuleSet = parseOverallRulesText(rulesText);
-    const parsedOverallRules = parsedRuleSet.placementRules;
-    if (parsedRuleSet.errors.length > 0) {
-        isCalculating = false;
-        return showAlert(['全体ルールの記法エラー：', ...parsedRuleSet.errors].join('\n'));
-    }
-
+    assignPlacementRulesToStudents(tempStudents, parsedRuleSet);
     const activeCount = TOTAL_SEATS - inactiveSeats.size;
     if (tempStudents.length > activeCount) { isCalculating = false; return showAlert(`エラー：生徒数（${tempStudents.length}）が有効座席（${activeCount}）を上回っています。`); }
 
-    const bounds = getGridBoundaries(); let conflicts = [];
-    tempStudents.forEach(s => {
-        const personal = parsePersonalRuleConstraints(s.flags);
-        if (personal.errors.length > 0) {
-            conflicts.push({ ...s, _parseErrors: personal.errors });
-            return;
-        }
-        s.appliedOverallRules = [];
-        parsedOverallRules.forEach(r => { if (studentIdMatchesPrefix(s.id, r.prefix)) s.appliedOverallRules.push(r); });
-        s.appliedGlobalNgRules = parsedRuleSet.ngRules;
-        let cands = calcAllowedSeatsForStudent(s, isCheckerboard, bounds);
-        if (cands.length === 0) conflicts.push(s);
-    });
-
+    const bounds = getGridBoundaries();
+    const conflicts = tempStudents.filter(s => !calcAllowedSeatsForStudent(s, isCheckerboard, bounds).length);
     if (conflicts.length > 0) {
         isCalculating = false;
-        const parseErrorStudents = conflicts.filter(s => s._parseErrors);
-        if (parseErrorStudents.length > 0) {
-            const parseDetail = parseErrorStudents.slice(0, 3).map(s => `${s.id} ${s.name}: ${s._parseErrors.join(' / ')}`).join('\n');
-            return showAlert(`備考欄の記法エラー：\n${parseDetail}`);
-        }
         const detail = conflicts.slice(0, 5).map(s => `${s.id} ${s.name}`).join('、');
         showAlert(`配置できません：必須ルール（備考欄／全体ルール／市松）により候補席がない生徒がいます。\n${detail}${conflicts.length > 5 ? ' ほか' : ''}`);
         return;
@@ -6432,8 +6433,8 @@ function showLogModal() {
     if (Array.isArray(d.individualPenaltyRows)) {
         html += renderRotationDupPenalty('生徒別のポイント（優先ルールの合算）', `最大${formatPenaltyPoints(d.maxIndividualPenalty)}点・${d.penalizedStudentCount || 0}人`, d, 'individualPenaltyRows', 'legacyIndividualPenaltyRows', 'log-det-individual', d.totalScore);
     }
-    html += renderRotationDupPenalty('前列重複（currMinR/currMinR+1）', hintFront, d, 'frontDupRows', 'frontDupStrs', 'log-det-front', d.scoreFront);
-    html += renderRotationDupPenalty('後列重複（currMaxR/currMaxR-1）', hintBack, d, 'backDupRows', 'backDupStrs', 'log-det-back', d.scoreBack);
+    html += renderRotationDupPenalty('前列重複（各列の前2行）', hintFront, d, 'frontDupRows', 'frontDupStrs', 'log-det-front', d.scoreFront);
+    html += renderRotationDupPenalty('後列重複（各列の後ろ2行）', hintBack, d, 'backDupRows', 'backDupStrs', 'log-det-back', d.scoreBack);
     html += renderPenalty('過去の机ペア重複（a-b/c-d/e-f）', hintPair, d.pastPairStrs, 'log-det-pp', d.scorePair);
     if (boardHasWindowEdge()) {
         html += renderRotationDupPenalty('窓側重複（端列・窓トグル）', hintWin, d, 'windowDupRows', 'legacyWinStrs', 'log-det-win', d.scoreWindow != null ? d.scoreWindow : 0);
@@ -6473,6 +6474,9 @@ async function executeSmartShuffle(tempStudents, isCheckerboard, shuffleRun) {
 
         // 1) 準備フェーズ（入力同期・評価/配置コンテキスト構築）
         syncSoftScoresFromInputs();
+        // 市松の例外選択などを挟むため、実際に探索する条件が有効か再確認する。
+        const ruleError = getRosterRuleError(tempStudents);
+        if (ruleError) return abortShuffleWithMessage(ruleError, 'error');
         const executionContext = buildShuffleExecutionContext(tempStudents, isCheckerboard, timelineContext, randomStreams);
         if (!executionContext) return;
         const { evaluateAssignment, swapValidators, backtrackingContext, annealingContext, hasWindowEdge, hasCorridorEdge } = executionContext;
@@ -6774,6 +6778,10 @@ function getAssignmentIntegrityError(assignment = previewAssignment || seatAssig
     }
     const missing = rosterIds.size - placed.size;
     if (missing) return `未配置の生徒が${missing}名います（${placed.size}/${rosterIds.size}名配置済み）。有効座席数を確認し、整列またはシャッフルで配置し直してください。`;
+    if (assignment === previewAssignment && pendingHistoryShuffleMeta &&
+        previewMandatoryRuleKey !== getMandatoryRuleKey() && !validateSortAssignment(assignment)) {
+        return '必須ルールの変更により、この候補は使用できません。現在の条件で配置し直してください。';
+    }
     return '';
 }
 
@@ -6787,6 +6795,8 @@ function commitSeats() {
     if (!previewAssignment) return;
     const error = getAssignmentIntegrityError(previewAssignment);
     if (error) return showAlert(error);
+    const ruleError = getRosterRuleError();
+    if (ruleError) return showAlert(ruleError);
     if (previewAssignment === sortPreview && !validateSortAssignment(previewAssignment)) {
         return showAlert('番号順の配置が必須ルールを満たしません。配置内容を確認してください。');
     }
@@ -7390,7 +7400,9 @@ function buildManualSwapEvalContext(inactiveSet = inactiveSeats) {
     const swapValidators = createSwapValidators(isCheckerboard, canPlaceAt, students, inactiveSet);
     const pastMaps = buildPastConstraintMaps(students, histories);
     const scoreContext = buildScoreContext(bounds, pastMaps, inactiveSet);
-    const evaluateAssignment = (a) => analyzeSoftConstraintsWithContext(a, scoreContext);
+    // 履歴・復元候補の保存当時の免除値ではなく、現在の名簿と全体ルールで採点する。
+    const evaluateAssignment = (a) => analyzeSoftConstraintsWithContext(
+        a.map(student => student && preparedById.get(student.id)), scoreContext);
 
     manualSwapEvalCache = {
         swapValidators,
@@ -8093,6 +8105,7 @@ function loadCurrentClassData() {
     clearRosterUndoHistory();
     setRosterDeleteMode(false);
     document.querySelector('#students-table tbody').innerHTML = ''; currentStudents.forEach(s => addRowToTable(s, { recordUndo: false }));
+    updateNgRuleStatus();
     syncPrintSettingsPanel(readSeatAppearanceSettingsFromMainUi());
     updateHistorySelect(); updateCounters();
     updateClassNameDisplay();
