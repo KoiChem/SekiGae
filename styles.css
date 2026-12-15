@@ -1355,7 +1355,7 @@ body.print-mode .action-bar,
 body.print-mode .settings-bottom,
 body.print-mode #alert-box,
 body.print-mode #classroom,
-body.print-mode #tab-main,
+body.print-mode .tab-content,
 body.print-mode .sample-mode-banner {
     display: none !important;
 }
@@ -1666,6 +1666,18 @@ body.print-orientation-portrait .print-seat-content .seat-fixed-text {
     transform: scaleX(-1);
 }
 
+/* Ctrl/Cmd+P でもタブは切り替えず、画面外で紙面を実寸計測する。 */
+@media screen {
+    body.print-preparing:not(.print-mode) #print-preview-stage {
+        display: block;
+        position: fixed;
+        right: 100%;
+        top: 0;
+        visibility: hidden;
+    }
+    body.print-preparing #print-root { display: block; }
+}
+
 @media print {
     html,
     body {
@@ -1681,31 +1693,24 @@ body.print-orientation-portrait .print-seat-content .seat-fixed-text {
         -webkit-print-color-adjust: exact !important;
         print-color-adjust: exact !important;
     }
+    /* 印刷対象は専用の座席表のみ。名簿・設定・ダイアログ等を含めない。 */
+    body > :not(#print-preview-stage),
     body.print-mode #print-overlay,
-    #print-overlay,
-    #print-settings-panel,
-    .no-print,
-    .sample-mode-banner,
-    #classroom,
-    .tab-header,
-    .action-bar,
-    .settings-bottom,
-    #alert-box {
+    #print-preview-stage > :not(#print-root),
+    #print-root .no-print,
+    body:not(.print-sheet-ready):not(.print-preparing) #print-preview-stage {
         display: none !important;
     }
-    body.print-mode #tab-main {
-        display: none !important;
+    body:not(.print-sheet-ready)::before {
+        content: "印刷を中止しました。アプリの「印刷プレビュー」で名簿と座席配置を確認してください。";
     }
-    body.print-mode #print-preview-stage {
-        display: block !important;
-        padding: 0 !important;
-    }
-    body.print-mode #print-root {
+    body #print-preview-stage,
+    body #print-root {
         display: block !important;
         min-height: 0 !important;
         padding: 0 !important;
     }
-    body.print-mode .print-page {
+    #print-root .print-page {
         margin: 0;
         width: var(--print-page-width, 277mm);
         height: var(--print-page-height, 190mm);
@@ -1714,7 +1719,7 @@ body.print-orientation-portrait .print-seat-content .seat-fixed-text {
         page-break-inside: avoid;
         transform: none !important;
     }
-    body.print-mode .print-page-shell {
+    #print-root .print-page-shell {
         width: auto !important;
         height: auto !important;
         padding: 0 !important;

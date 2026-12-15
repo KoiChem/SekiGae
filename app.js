@@ -1205,6 +1205,7 @@ let appData = { classes: [{ id: 'class_default', name: '新しいクラス' }], 
 let currentStudents = [], inactiveSeats = new Set(), seatAssignment = new Array(TOTAL_SEATS).fill(null), previewAssignment = null, histories = [];
 /** 名簿タブ：全体ルール・備考の未保存検知用（load / 保存直後に同期） */
 let constraintsBaselineRulesRaw = '';
+let rosterBaselineForPrint = '';
 let constraintsBaselineFlagsJson = '{}';
 let isStudentView = false, isCalculating = false;
 let fairFB = DEFAULT_FAIR_FB, fairWin = DEFAULT_FAIR_WIN, fairCor = DEFAULT_FAIR_COR, fairPair = DEFAULT_FAIR_PAIR, fairSeat = DEFAULT_FAIR_SEAT, fairSeatNear = DEFAULT_FAIR_SEAT_NEAR;
@@ -1885,6 +1886,7 @@ function initializeApp() {
         }
         scheduleFitDeskClassName();
     });
+    window.addEventListener('beforeprint', preparePrintSheet);
     window.addEventListener('afterprint', restorePrintScreenState);
     if (window.visualViewport) {
         window.visualViewport.addEventListener('resize', scheduleAppViewportHeightSync);
@@ -2285,7 +2287,13 @@ function sampleRowSizesByKey(contentSelector) {
     return sizes;
 }
 
+// innerText は非表示タブと表示中で改行の扱いが異なる。編集セル自体を比較する。
+function rosterSnapshotForPrint() {
+    return JSON.stringify(Array.from(document.querySelectorAll('#students-table tbody td[contenteditable="true"]'), cell => cell.innerHTML));
+}
+
 function syncConstraintsBaselineFromPersisted() {
+    rosterBaselineForPrint = rosterSnapshotForPrint();
     const rulesEl = document.getElementById('overall-rules');
     constraintsBaselineRulesRaw = rulesEl ? String(rulesEl.value) : '';
     const flagsMap = {};
@@ -3353,7 +3361,11 @@ function applyPrintScreenScale() {
 
 function restorePrintScreenState() {
     restorePrintDocumentTitle();
-    if (!document.body.classList.contains('print-mode')) return;
+    document.body.classList.remove('print-sheet-ready');
+    if (!document.body.classList.contains('print-mode')) {
+        document.getElementById('print-root').replaceChildren();
+        return;
+    }
     requestAnimationFrame(() => {
         updatePrintToolbarInset();
         updatePrintPreviewChromeLayout();
@@ -3442,8 +3454,42 @@ function togglePrintView() {
     renderPrintLayout();
 }
 
+// 印刷だけで名簿を上書きしたり、未反映の変更を無視して旧名簿を出力したりしない。
+function getPrintError() {
+    if (document.getElementById('import-tsv').value.trim()) {
+        return '「名簿管理」に未反映の貼り付けがあります。「表に反映」してから「座席表・設定」に切り替えるか、不要なら貼り付け欄を空にしてください。';
+    }
+    if (document.getElementById('class-name-input').value.trim() !== getCurrentClassName().trim()) {
+        return '「名簿管理」でクラス名を保存してから印刷してください。';
+    }
+    const rules = document.getElementById('overall-rules').value;
+    if (rules !== constraintsBaselineRulesRaw || rosterSnapshotForPrint() !== rosterBaselineForPrint) {
+        return '名簿または全体ルールに未反映の変更があります。「座席表・設定」に切り替えて変更を確認・保存してから印刷してください。';
+    }
+    const error = getAssignmentIntegrityError();
+    if (error) return error;
+    if (!validateRosterSaveConstraints(currentStudents, rules.trim()).ok) {
+        return '「名簿管理」で入力を見直し、「座席表・設定」に切り替えて確認してから印刷してください。';
+    }
+    // 古い履歴に同じ番号の別人や旧氏名がある場合、印刷側だけで名簿を置き換えない。
+    const roster = new Map(currentStudents.map(student => [normalizeRosterId(student.id), student]));
+    const fields = ['id', 'name', 'kana', 'attr1', 'attr2', 'gender'];
+    for (const seat of previewAssignment || seatAssignment) {
+        if (!seat) continue;
+        const student = roster.get(normalizeRosterId(seat.id));
+        if (fields.some(key => studentFieldValue(seat, key) !== studentFieldValue(student, key))) {
+            return '座席表の氏名や属性が現在の名簿と異なります。「名簿管理」で確認し、「座席表・設定」に戻って名簿を反映してから印刷してください。';
+        }
+    }
+    return '';
+}
+
 function togglePrintMode() {
-    if (!document.body.classList.contains('print-mode')) clearManualMoveSelection({ render: false, hideMessage: false });
+    if (!document.body.classList.contains('print-mode')) {
+        const error = getPrintError();
+        if (error) return appAlert(error);
+        clearManualMoveSelection({ render: false, hideMessage: false });
+    }
     document.body.classList.toggle('print-mode');
     const isPrintMode = document.body.classList.contains('print-mode');
     document.getElementById('print-overlay').style.display = isPrintMode ? 'block' : 'none';
@@ -3459,7 +3505,7 @@ function togglePrintMode() {
         printIsStudentView = null;
         printRenderGeneration++;
         resetPrintScreenScale();
-        document.body.classList.remove('print-settings-side', 'print-settings-docked', 'print-settings-closed');
+        document.body.classList.remove('print-settings-side', 'print-settings-docked', 'print-settings-closed', 'print-sheet-ready');
         document.documentElement.style.removeProperty('--print-toolbar-h');
         const printRoot = document.getElementById('print-root');
         if (printRoot) printRoot.innerHTML = '';
@@ -3587,12 +3633,7 @@ function renderPrintLayout(focusGap = null) {
     requestAnimationFrame(() => {
         requestAnimationFrame(() => {
             if (generation !== printRenderGeneration || !document.body.classList.contains('print-mode')) return;
-            // 直前のresizeが予約した表示縮小が、新しいDOMに先に適用される場合も
-            // あるため、紙面の実寸へ戻してから寸法と教卓文字を計測する。
-            resetPrintScreenScale();
-            fitPrintDeskClassName();
-            fitPrintGridLayout(grid, visibleRows, visibleCols);
-            fitAllPrintSeatsSync();
+            fitPrintSheet(grid, visibleRows, visibleCols);
             updatePrintToolbarInset();
             updatePrintPreviewChromeLayout();
             if (focusGap) requestAnimationFrame(() => {
@@ -3601,6 +3642,14 @@ function renderPrintLayout(focusGap = null) {
             });
         });
     });
+}
+
+function fitPrintSheet(grid, rows, cols) {
+    // 直前のresizeが予約した表示縮小を解除し、紙面の実寸で計測する。
+    resetPrintScreenScale();
+    fitPrintDeskClassName();
+    fitPrintGridLayout(grid, rows, cols);
+    fitAllPrintSeatsSync();
 }
 
 function fitPrintDeskClassName() {
@@ -3716,28 +3765,37 @@ function fitAllPrintSeatsSync() {
     });
 }
 
-/** 印刷を実行（フィット未完のまま空白で印刷されないよう、押下時に同期フィット → 印刷） */
+// ブラウザの直接印刷も同じ専用紙面を使う。検証・同期フィット完了までは案内だけを印刷。
+function preparePrintSheet() {
+    const body = document.body;
+    body.classList.remove('print-sheet-ready');
+    const error = getPrintError();
+    if (error) {
+        restorePrintDocumentTitle();
+        return error;
+    }
+    body.classList.add('print-preparing');
+    try {
+        applyPrintOrientation();
+        if (!body.classList.contains('print-mode')) renderPrintLayout();
+        const bounds = getGridBoundaries();
+        fitPrintSheet(document.getElementById('print-seat-grid'),
+            bounds.currMaxR - bounds.currMinR + 1, bounds.currMaxC - bounds.currMinC + 1);
+        body.classList.add('print-sheet-ready');
+        return '';
+    } finally {
+        body.classList.remove('print-preparing');
+    }
+}
+
 function executePrint() {
+    const error = preparePrintSheet();
+    if (error) return appAlert(error);
     preparePrintDocumentTitle();
     try {
-        resetPrintScreenScale();
-        applyPrintOrientation();
-        if (!document.body.classList.contains('print-mode')) {
-            window.print();
-            return;
-        }
-        const grid = document.getElementById('print-seat-grid');
-        if (grid) {
-            const bounds = getGridBoundaries();
-            const visibleCols = Math.max(1, bounds.currMaxC - bounds.currMinC + 1);
-            const visibleRows = Math.max(1, bounds.currMaxR - bounds.currMinR + 1);
-            fitPrintDeskClassName();
-            fitPrintGridLayout(grid, visibleRows, visibleCols);
-        }
-        fitAllPrintSeatsSync();
         window.print();
     } catch (error) {
-        restorePrintDocumentTitle();
+        restorePrintScreenState();
         throw error;
     }
 }
@@ -4546,7 +4604,7 @@ function executeSort() {
 
 // --- 制約計算関連 ---
 function getGridBoundaries() {
-    if (!document.body.classList.contains('print-mode')) {
+    if (!document.body.classList.contains('print-mode') && !document.body.classList.contains('print-preparing')) {
         return { currMinR: 0, currMaxR: NUM_ROWS - 1, currMinC: 0, currMaxC: NUM_COLS - 1 };
     }
 
