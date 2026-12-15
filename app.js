@@ -679,16 +679,8 @@ function initFormArrowNavigation() {
         scoreTable.addEventListener('input', onSoftScoreTableInput, true);
         scoreTable.addEventListener('focusout', onSoftScoreTableFocusOut, true);
     }
-    const rules = document.getElementById('overall-rules');
-    rules.addEventListener('input', e => { if (!e.isComposing) updateNgRuleStatus(); });
-    rules.addEventListener('compositionend', updateNgRuleStatus);
-    new MutationObserver(updateNgRuleStatus).observe(getRosterTableBody(), { childList: true });
     const studentsTable = document.getElementById('students-table');
     if (studentsTable) {
-        studentsTable.addEventListener('input', e => {
-            if (!e.isComposing && getRosterEditableCell(e.target)?.cellIndex === 0) updateNgRuleStatus();
-        });
-        studentsTable.addEventListener('compositionend', updateNgRuleStatus);
         studentsTable.addEventListener('keydown', onStudentsTableKeydown, true);
         studentsTable.addEventListener('focusin', onStudentsTableFocusIn, true);
         studentsTable.addEventListener('focusout', onStudentsTableFocusOut, true);
@@ -2978,32 +2970,39 @@ function pendingRosterInputs() {
     return pending;
 }
 
-function updateRosterStatus() {
+function updateRosterStatus({ revealRuleError = false } = {}) {
     const pending = pendingRosterInputs();
     const dirty = rosterHasPendingEdits();
-    const count = Array.from(getRosterTableBody().rows).filter(row => row.cells[0].innerText || row.cells[1].innerText).length;
+    const students = buildTempStudentsFromRosterTable();
+    const count = students.length;
+    const hasRuleError = updateNgRuleStatus(students);
+    if (hasRuleError && revealRuleError) document.getElementById('rule-details').open = true;
     const seats = TOTAL_SEATS - inactiveSeats.size;
     const status = document.getElementById('roster-status');
     const summary = ['編集表 ' + count + '名', '有効 ' + seats + '席'];
     if (count > seats) summary.push((count - seats) + '席不足');
     if (dirty) pending.push('名簿・条件が未反映');
+    if (hasRuleError) pending.push('全体ルールを確認');
     const text = [summary.join('・'), pending.join(' ／ ')].filter(Boolean).join('\n');
     if (status.textContent !== text) status.textContent = text;
     status.classList.toggle('needs-attention', count > seats || pending.length > 0);
     const pasting = Boolean(document.getElementById('import-tsv').value.trim());
     document.getElementById('btn-roster-import').classList.toggle('btn-outline', !pasting && count > 0);
     document.getElementById('btn-roster-apply').disabled = pasting || (!count && !dirty && !currentStudents.length);
-    document.getElementById('rules-active').textContent = document.getElementById('overall-rules').value.trim() ? '（指定あり）' : '';
+    document.getElementById('rules-active').textContent = hasRuleError
+        ? '（要確認）'
+        : document.getElementById('overall-rules').value.trim() ? '（指定あり）' : '';
 }
 
-function updateBoardStatus() {
+function updateBoardStatus(hasRuleError) {
     const status = document.getElementById('board-status');
     const pending = pendingRosterInputs();
     const count = currentStudents.length;
     const missing = count - (TOTAL_SEATS - inactiveSeats.size);
     const assigned = (previewAssignment || seatAssignment).filter(Boolean).length;
     let message;
-    if (pending.length) message = pending.join(' ／ ') + '。名簿管理で確認してください';
+    if (hasRuleError) message = '名簿管理で全体ルールを確認してください';
+    else if (pending.length) message = pending.join(' ／ ') + '。名簿管理で確認してください';
     else if (!count) message = '名簿管理で番号・氏名を取り込んでください';
     else if (missing > 0) message = missing + '席不足。座席数を増やすか、空席設定を見直してください';
     else if (!assigned) message = '席を設定 → シャッフル → 座席を確定 → 印刷プレビュー';
@@ -3011,7 +3010,7 @@ function updateBoardStatus() {
     else if (previewAssignment) message = '未確定・' + assigned + '/' + count + '名配置済み　確認して座席を確定';
     else message = '配置済み・' + assigned + '/' + count + '名　次は印刷プレビュー';
     if (status.textContent !== message) status.textContent = message;
-    status.classList.toggle('needs-attention', pending.length > 0 || missing > 0 || Boolean(previewAssignment));
+    status.classList.toggle('needs-attention', hasRuleError || pending.length > 0 || missing > 0 || Boolean(previewAssignment));
 }
 
 function initTeacherFlow() {
@@ -3086,7 +3085,7 @@ function switchTab(tabId, ev, navOpts) {
                 target.focus({ preventScroll: true });
                 if (target.matches(':focus-visible')) target.scrollIntoView({ block: 'nearest' });
             }
-        } else updateRosterStatus();
+        } else updateRosterStatus({ revealRuleError: true });
     };
     if (!navOpts.skipRosterDirtyPrompt && tabId === 'tab-main') {
         const studentsTab = document.getElementById('tab-students');
@@ -4708,11 +4707,10 @@ function parseOverallRulesText(rulesText, students) {
 }
 
 // 名簿編集時の表示・保存時の検証・配置時の判定で同じ双方向の組を使う。
-function updateNgRuleStatus() {
+function updateNgRuleStatus(students) {
     const field = document.getElementById('overall-rules');
     const status = document.getElementById('ng-rule-status');
     if (!field || !status) return;
-    const students = field.value.trim() ? buildTempStudentsFromRosterTable() : [];
     const parsed = parseOverallRulesText(field.value, students);
     let message = parsed.errors[0] || '';
     let valid = false;
@@ -4727,10 +4725,12 @@ function updateNgRuleStatus() {
             message = `全体NGの適用：${matched.length}名・${pairs}組`;
         }
     }
-    field.setAttribute('aria-invalid', String(parsed.errors.length > 0));
+    const hasError = parsed.errors.length > 0;
+    field.setAttribute('aria-invalid', String(hasError));
     status.style.color = valid ? '#205c44' : '#a32a20';
-    status.textContent = message;
+    if (status.textContent !== message) status.textContent = message;
     status.hidden = !message;
+    return hasError;
 }
 
 // --- 整列アルゴリズム ---
@@ -5025,8 +5025,8 @@ function addGlobalNgPairs(map, students, targets) {
     return hasPair ? '' : '同じ生徒同士のため対象は0組です。異なる相手を指定してください。';
 }
 
-function buildNgPairsMap(students, rulesText) {
-    const { ngPairsMap: map } = parseOverallRulesText(rulesText, students);
+function buildNgPairsMap(students, rulesText, parsed = parseOverallRulesText(rulesText, students)) {
+    const { ngPairsMap: map } = parsed;
     const byId = new Map(students.map(s => [normalizeRosterId(s.id), s.id]));
     students.forEach(student => {
         const personal = parsePersonalRuleConstraints(student.flags || '');
@@ -6774,7 +6774,6 @@ async function executeSmartShuffle(tempStudents, isCheckerboard, shuffleRun) {
 
 function renderAssignments() {
     if(exceptionMode) return;
-    updateBoardStatus();
     updateGridRowsVisibility();
     const seatGridElement = document.getElementById('seat-grid');
     if (seatGridElement) {
@@ -6785,9 +6784,10 @@ function renderAssignments() {
     const cfg = getRenderConfig();
     const currentData = cfg.currentData;
     const rulesEl = document.getElementById('overall-rules');
-    const rulesText = rulesEl ? rulesEl.value.trim() : '';
-    const parsedOverallRules = parseOverallRulesText(rulesText);
-    const ngMap = buildNgPairsMap(currentStudents, rulesText);
+    const rulesText = rulesEl?.value || '';
+    const parsedOverallRules = parseOverallRulesText(rulesText, currentStudents);
+    updateBoardStatus(parsedOverallRules.errors.length > 0);
+    const ngMap = buildNgPairsMap(currentStudents, rulesText, parsedOverallRules);
     const previewPointDetails = getPreviewPointDetails();
     syncShuffleCandidateControls();
     const previewLegend = document.getElementById('preview-points-legend');
@@ -8263,7 +8263,6 @@ function loadCurrentClassData() {
     clearRosterUndoHistory();
     setRosterDeleteMode(false);
     document.querySelector('#students-table tbody').innerHTML = ''; currentStudents.forEach(s => addRowToTable(s, { recordUndo: false }));
-    updateNgRuleStatus();
     syncPrintSettingsPanel(readSeatAppearanceSettingsFromMainUi());
     updateHistorySelect(); updateCounters();
     updateClassNameDisplay();
@@ -8273,7 +8272,7 @@ function loadCurrentClassData() {
     updateSeatSizeButton();
     renderAssignments();
     syncConstraintsBaselineFromPersisted();
-    if (document.getElementById('tab-students').classList.contains('active')) updateRosterStatus();
+    if (document.getElementById('tab-students').classList.contains('active')) updateRosterStatus({ revealRuleError: true });
     if (classReadFailed || systemReadFailed) {
         const key = PREFIX + (systemReadFailed ? 'system' : 'data_' + appData.currentClassId);
         showAlert('保存データを読み込めませんでした。元のデータを保持しています。バックアップを確認してください。', 'error', {

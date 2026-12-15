@@ -26,6 +26,7 @@ const path = require('node:path');
         await p.goto('https://seat.test/index.html');
         assert.equal(await el('#tab-students').isVisible(), true, 'First run starts on the roster');
         assert.equal(await el('#overall-rules').isVisible(), false);
+        assert.doesNotMatch(await el('#roster-status').innerText(), /全体ルール/);
         assert.equal(await el('#soft-front-base').isVisible(), false);
         await capture('01-first');
         const paste = el('#import-tsv');
@@ -66,6 +67,32 @@ const path = require('node:path');
         await button('印刷プレビュー').click();
         assert.deepEqual(await checked(), ['ps-print-attr1'], 'Existing selection is preserved, even without number or name');
         await button('印刷プレビューを閉じる').click();
+        // Older storage may contain NG rules that the current editor would refuse.
+        for (const [rulesRaw, why] of [['NG(01,02,03)', /2つの番号/], ['NG(01,9*)', /0名/], ['NG(01,01)', /0組/]]) {
+            await p.evaluate(rulesRaw => {
+                const key = PREFIX + 'data_' + appData.currentClassId;
+                const saved = JSON.parse(readClassStorage(key));
+                writeClassStorage(key, JSON.stringify({ ...saved, rulesRaw }));
+            }, rulesRaw);
+            await p.reload();
+            const status = await el('#board-status').innerText();
+            assert.match(status, /全体ルールを確認/);
+            assert.doesNotMatch(status, /印刷プレビュー/);
+            await button('印刷プレビュー').click();
+            await el('#app-dialog').waitFor();
+            await button('OK').click();
+            await button('名簿管理').click();
+            assert.match(await el('#roster-status').innerText(), /16名.*42席/);
+            assert.match(await el('#roster-status').innerText(), /全体ルールを確認/);
+            assert.match(await el('#rules-active').innerText(), /要確認/);
+            assert.ok(await el('#overall-rules').isVisible());
+            assert.match(await el('#ng-rule-status').innerText(), why);
+            await el('#overall-rules').fill('');
+            assert.doesNotMatch(await el('#roster-status').innerText(), /全体ルールを確認/);
+            assert.ok(await el('#overall-rules').isVisible(), 'Correction must not close the panel while editing');
+            await el('#btn-roster-apply').click();
+            assert.match(await el('#board-status').innerText(), /印刷プレビュー/);
+        }
         await button('名簿管理').click();
         await paste.fill('17\t架空追加');
         await el('#btn-roster-import').click();
@@ -101,6 +128,10 @@ const path = require('node:path');
         await p.goto('https://seat.test/sample.html');
         await button('サンプルを使い始める').click();
         await el('#class-select').selectOption({ label: '少年ジャンプ' });
+        await button('名簿管理').click();
+        assert.doesNotMatch(await el('#roster-status').innerText(), /全体ルールを確認/);
+        assert.equal(await el('#overall-rules').isVisible(), false, 'Valid sample rules stay under the default closed detail');
+        await button('座席表・設定').click();
         const fitsBoard = () => p.evaluate(() => {
             const region = document.querySelector('#classroom');
             return region.scrollHeight <= region.clientHeight+1 && document.querySelector('#desk-row-inner').getBoundingClientRect().bottom <= innerHeight+1;
