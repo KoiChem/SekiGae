@@ -1,5 +1,5 @@
 :root {
-    --primary: #2c3e50; --secondary: #34495e; --accent: #3498db; --bg: #ecf0f1;
+    --primary: #2c3e50; --secondary: #34495e; --accent: #2174ad; --bg: #ecf0f1;
     --seat-bg: #fff; --seat-inactive: #bdc3c7; --seat-border: #95a5a6;
     --boy-bg: #e9f0f5; --girl-bg: #f4eaee; --boy-border: #526f92; --girl-border: #865e7f;
     --c1: #1f2937; --c2: #4b5563; --c3: #d7263d; --c4: #386641; --c5: #0f7173; --c6: #f26d85;
@@ -114,10 +114,9 @@ h2 { margin: 0 0 8px 0; font-size: 1.05em; border-bottom: 2px solid var(--primar
     color: #95a5a6;
     border-color: #bdc3c7;
 }
-.btn-danger { background: #e74c3c; } .btn-success { background: var(--accent); } .btn-outline { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
+.btn-danger { background: #b93b2f; } .btn-success { background: var(--accent); } .btn-outline { background: transparent; color: var(--primary); border: 1px solid var(--primary); }
 #btn-commit {
-    background: #1f7a3a;
-    box-shadow: 0 2px 8px rgba(31, 122, 58, 0.35);
+    background: var(--accent);
 }
 .flex-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
 .panel { background: #fff; padding: 15px; border-radius: 8px; box-shadow: 0 2px 5px rgba(0,0,0,0.1); margin-bottom: 15px; width: 100%; transition: opacity 0.3s; }
@@ -1867,3 +1866,153 @@ dialog.modal-overlay[open] { display: flex; }
 dialog.modal-overlay::backdrop { background: transparent; }
 #seat-grid .seat:focus-visible { outline: 3px solid #2563eb; outline-offset: -4px; }
 @media print { .modal-overlay { display: none !important; } }
+
+/* 名簿の入力 → 編集表の確認 → 座席表。表だけを独立してスクロールする。 */
+.roster-layout {
+    width: min(100%, 1240px);
+    flex: 1 0 auto;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) 322px;
+    grid-template-rows: auto minmax(230px, 1fr);
+    grid-template-areas: "input next" "editor options";
+    gap: 14px;
+}
+.roster-layout .panel { min-width: 0; margin: 0; }
+.roster-layout h2 { border: 0; margin: 0; padding: 0; }
+.roster-layout .btn { min-height: 36px; padding: 6px 12px; }
+.roster-input { grid-area: input; }
+.roster-classbar { gap: 8px; padding-bottom: 12px; margin-bottom: 14px; border-bottom: 1px solid #d6dfe6; font-size: .93rem; }
+.roster-classbar select { max-width: 100%; width: 155px; font-weight: bold; }
+.roster-classbar .class-name-fields { flex: 1; min-width: min(295px, 100%); gap: 8px; }
+#class-name-input { min-width: 72px; width: 144px; flex: 1; }
+.class-actions { margin-left: auto; gap: 8px; }
+.class-actions .btn:last-child { color: #ab3027; border-color: #bf564d; }
+#roster-alert { margin-bottom: 8px; padding: 8px; font-size: .9rem; }
+#roster-columns { margin: 4px 0 10px; font-size: .82rem; line-height: 1.6; }
+#roster-columns span, .roster-next p { color: #536578; }
+.roster-paste { display: flex; gap: 12px; align-items: center; }
+.roster-paste textarea { flex: 1; font-family: inherit; line-height: 1.5; min-width: 0; min-height: 54px; max-height: 180px; margin: 0; resize: vertical; border-color: #8aa8bb; }
+.roster-next { grid-area: next; display: flex; flex-direction: column; justify-content: center; gap: 10px; }
+.roster-next p { margin: 0; line-height: 1.5; font-size: .81rem; }
+#roster-status { white-space: pre-line; font-size: .95rem; line-height: 1.65; font-weight: bold; }
+#btn-roster-apply, #btn-roster-import { min-height: 44px; font-size: 1rem; padding-inline: 16px; }
+.roster-editor { grid-area: editor; display: flex; flex-direction: column; gap: 10px; }
+.roster-editor-heading { justify-content: space-between; }
+.roster-editor-heading h2 { width: auto; }
+.roster-scroll { flex: 1 0 150px; height: 0; overflow: auto; scroll-padding-top: 34px; }
+#students-table { min-width: 715px; margin: 0; }
+#students-table th, #students-table td { white-space: nowrap; height: 29px; }
+#students-table td:focus { outline-offset: -2px; }
+.roster-options { grid-area: options; min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; overflow-y: auto; }
+.roster-options .panel { padding: 12px; }
+.roster-options summary { color: var(--primary); font-size: .94rem; font-weight: bold; cursor: pointer; line-height: 1.5; }
+.roster-options .technical-note summary { font-size: .81rem; }
+.roster-options details[open] summary { margin-bottom: 10px; }
+.roster-options h2 { font-size: .92rem; margin-bottom: 6px; }
+.roster-options .fairness-pair-grid { grid-template-columns: 1fr; }
+.roster-options .fairness-btn-group { gap: 5px; flex-wrap: wrap; }
+.roster-options .fairness-btn-group .fairness-btn { min-width: 24px; min-height: 30px; font-size: .8rem; }
+.roster-options .fairness-row { margin-top: 6px; }
+#rules-active, #roster-status.needs-attention { color: #914707; }
+
+/* 「全体表示」では残りの高さを各行で分ける。拡大時は従来の座席高でスクロール。 */
+#board-status { max-width: 1100px; width: 100%; padding: 5px 8px; color: #174d71; font-size: .9rem; font-weight: bold; line-height: 1.5; }
+#board-status.needs-attention, #print-advice { background: #fff2d4; color: #804103; }
+body.ui-layout-landscape #tab-main.active {
+    grid-template-areas: "flow settings" "alert settings" "legend settings" "classroom settings";
+    grid-template-rows: auto auto auto minmax(0, 1fr);
+}
+body.ui-layout-landscape #board-status { grid-area: flow; }
+body.ui-layout-landscape #classroom:not(.zoomed) .seat-grid { flex: 1 1 0; min-height: calc(var(--visible-rows) * 41px + var(--row-gaps)); }
+body.ui-layout-landscape #classroom:not(.zoomed) .seat { min-height: 0; padding: 2px 4px; }
+body.ui-layout-landscape #classroom.zoomed .seat-grid { min-height: calc(var(--visible-rows) * 145px + var(--row-gaps)); }
+body.ui-layout-landscape #tab-main > #alert-box { max-height: 22vh; overflow: auto; padding: 6px; font-size: .85rem; }
+body.ui-layout-landscape .settings-status-slot .main-status-controls { grid-template-columns: 1fr 1fr; }
+body.ui-layout-landscape .settings-status-slot .main-class-select,
+body.ui-layout-landscape .settings-status-slot .main-class-summary,
+body.ui-layout-landscape #btn-board-zoom { grid-column: 1 / -1; }
+body.ui-layout-landscape .settings-status-slot .btn { padding-inline: 5px; }
+body.ui-layout-portrait #btn-board-zoom { display: none; }
+body.ui-layout-portrait #tab-main > .classroom-wrapper { flex: none; margin-bottom: 0; }
+body.ui-layout-portrait .seat-layout-font-btns { display: flex; flex-wrap: wrap; gap: 5px; }
+body.ui-layout-portrait .seat-layout-font-btn { margin: 0 !important; min-height: 28px; }
+body.ui-layout-portrait #tab-main > .action-bar { flex: none; }
+#print-advice { grid-column: 1 / -1; padding: 4px; line-height: 1.45; font-size: .86rem; }
+.print-toolbar-controls { flex-wrap: wrap; }
+.print-orientation-options { flex-shrink: 0; border: 0; background: transparent; gap: 6px; }
+.print-orientation-options label { border: 1px solid #cbd5e1; border-radius: 6px; }
+.print-settings-panel-head { display: block; padding: 9px; }
+.print-settings-panel-head p { margin: 3px 0 0; font-size: .78rem; color: #475569; }
+body.print-mode #print-preview-stage :focus { scroll-margin-block-start: calc(var(--print-toolbar-h, 88px) + 10px); }
+.tab-btn { opacity: .87; }
+.tab-btn.active { border-bottom-color: #8bd2ff; }
+.btn:hover:not(:disabled) { opacity: 1; filter: brightness(.92); }
+:is(button, a, summary, input, select, textarea):focus-visible { outline: 3px solid #156499; outline-offset: 2px; }
+.tab-header :focus-visible { outline: 2px solid white; outline-offset: -4px; }
+.roster-options summary:focus-visible, .settings-bottom button:focus-visible { outline-offset: -3px; }
+.tab-utility-actions { flex-wrap: wrap; }
+@media (max-width: 1050px) {
+    .roster-layout { grid-template-columns: minmax(0, 1fr); grid-template-areas: "input" "next" "options" "editor"; grid-template-rows: auto auto auto minmax(300px, 1fr); gap: 10px; }
+    .roster-layout .panel { padding: 12px; }
+    .roster-next { display: grid; align-items: center; grid-template-columns: 1fr auto; }
+    .roster-next p { grid-column: 1 / -1; }
+    .roster-options { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); gap: 8px; overflow: visible; }
+    .roster-options details[open], .roster-options .technical-note { grid-column: 1 / -1; }
+}
+@media (max-width: 760px) {
+    .tab-header { flex-wrap: wrap; padding: 0 8px; }
+    .tab-utility-actions { gap: 6px; }
+    .tab-content { padding: 10px; }
+    .roster-layout { gap: 8px; }
+    .roster-layout .panel { padding: 10px; }
+    .roster-classbar { font-size: .85rem; padding-bottom: 8px; margin-bottom: 10px; }
+    .roster-classbar select { flex: 1; width: 115px; min-width: 95px; }
+    .roster-classbar .class-name-fields { flex-basis: 100%; order: 3; }
+    .roster-classbar .btn { padding: 5px 7px; font-size: .8rem; }
+    .roster-next, .roster-paste { display: flex; flex-direction: column; align-items: stretch; gap: 7px; }
+    .roster-next p { font-size: .75rem; }
+    .roster-options { grid-area: options; grid-template-columns: minmax(0,1fr); }
+    .roster-layout { grid-template-areas: "input" "next" "editor" "options"; grid-template-rows: auto auto 340px auto; }
+    .roster-paste textarea { flex: none; }
+    .roster-editor-heading h2 { font-size: .9rem; }
+    .roster-table-actions .btn { font-size: .77rem; padding-inline: 7px; }
+    .tab-header .tab-utility-btn { padding-inline: 6px; font-size: .75rem; }
+    #print-overlay { max-height: 55dvh; overflow: auto; }
+    body.print-mode #print-preview-stage { padding-inline: 8px; }
+    .print-color-controls, .print-gender-settings { grid-template-columns: minmax(0, 1fr); }
+    .main-color-controls { grid-template-columns: minmax(0,1fr); }
+    .settings-bottom .panel, body.ui-layout-portrait .seat-layout-table { min-width: 0; }
+    body.ui-layout-portrait .seat-layout-table { table-layout: fixed; }
+    body.ui-layout-portrait .seat-layout-table :is(th,td) { padding: 3px !important; }
+    body.ui-layout-portrait .seat-layout-table th:nth-child(-n+3) { width: 44px !important; }
+    body.ui-layout-portrait .seat-layout-table th:nth-child(4) { min-width: 0 !important; }
+    .classroom-wrapper { padding: 8px; }
+}
+.board-tools > summary { cursor: pointer; font-weight: bold; line-height: 1.7; }
+.board-tools[open] > summary { margin-bottom: 10px; border-bottom: 2px solid var(--primary); }
+#settings-bottom { align-content: start; align-items: start; }
+#main-action-controls .action-preview-button.is-action-hidden { display: none; }
+#main-action-controls:not(.has-preview-actions) .preview-action-buttons { display: none; }
+#seat-grid .seat { container-type: size; }
+#seat-grid .seat-corner-markers { --symbol-size: clamp(9px, 14cqh, 18px); }
+#seat-grid .ng-magnet { font-size: var(--symbol-size); }
+#seat-grid .overall-rule-pin { width: var(--symbol-size); height: var(--symbol-size); }
+#seat-grid .seat:has(.seat-corner-markers > :not([hidden])) [data-row-key="id"] { padding-left: clamp(12px, 19cqh, 23px); }
+#seat-grid .seat:has(.seat-corner-markers > :not([hidden]) + :not([hidden])) [data-row-key="id"] { padding-left: clamp(23px, 37cqh, 45px); }
+@media (max-width: 760px) {
+    body.ui-layout-landscape #tab-main.active {
+        grid-template-columns: minmax(0, 1fr);
+        grid-template-areas: "flow" "alert" "legend" "classroom" "settings";
+        grid-template-rows: auto auto auto max(360px, 72dvh) auto;
+        overflow-y: auto;
+    }
+    body.ui-layout-landscape #tab-main > .settings-bottom { height: auto; margin-top: 8px; }
+}
+.print-gender-settings { grid-template-columns: minmax(0, 1fr); }
+.print-gender-select select { min-width: 46px; }
+body.ui-layout-landscape #main-action-controls .preview-action-buttons:not(.is-action-group-empty) { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); }
+body.ui-layout-landscape #main-action-controls #btn-commit { grid-column: 1 / -1; }
+body.ui-layout-landscape #main-action-controls #btn-commit { min-height: 40px; }
+body.ui-layout-landscape #main-action-controls #btn-cancel-preview { grid-column: 2; }
+body.ui-layout-landscape #main-action-controls #btn-undo-manual-swap:not(.is-action-hidden) { grid-column: 1 / -1; grid-row: 1; }
+body.ui-layout-landscape #main-action-controls .btn:focus-visible { outline: 2px solid #122a49; outline-offset: -3px; box-shadow: inset 0 0 0 4px #fff; }

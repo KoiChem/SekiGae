@@ -18,6 +18,7 @@ async page => {
     };
     try {
         await p.goto(new URL('index.html', base).href);
+        await p.getByRole('button', { name: '座席表・設定', exact: true }).click();
         await resize(4, 4);
         await p.locator('.tab-btn').nth(1).click();
         await p.locator('#import-tsv').fill(Array.from({length:16}, (_,i) => [

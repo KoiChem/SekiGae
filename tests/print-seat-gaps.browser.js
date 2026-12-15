@@ -30,6 +30,7 @@ async page => {
         await p.setViewportSize({width:1280,height:900});
         await p.goto(`${base}/index.html`);
         await p.waitForFunction(() => typeof appData !== 'undefined');
+        await p.getByRole('button', { name: '座席表・設定', exact: true }).click();
         await p.evaluate(async () => {
             const fixture = await (await fetch('meibo_sample.json')).json();
             const system = JSON.parse(fixture.SekiGaeTrial_sample_v1_system);

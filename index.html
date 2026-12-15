@@ -4,14 +4,14 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>SekiGae</title>
-<link rel="stylesheet" href="styles.css?v=20261215-seat-print-integrity">
+<link rel="stylesheet" href="styles.css?v=20261215-rules-flow">
 <style id="print-page-orientation-style" media="print">
 @page { size: A4 landscape; margin: 10mm; }
 </style>
 </head>
 <body class="font-gothic ui-layout-landscape">
 
-<div id="sample-mode-modal" class="modal-overlay sample-mode-modal" aria-modal="true" role="dialog" aria-labelledby="sample-mode-title">
+<dialog id="sample-mode-modal" class="modal-overlay sample-mode-modal" aria-modal="true" role="dialog" aria-labelledby="sample-mode-title">
     <div class="modal-content sample-mode-modal-content">
         <h2 id="sample-mode-title">動作確認用サンプルです</h2>
         <p>このページは、あらかじめ用意したサンプルデータで動作を試すためのものです。</p>
@@ -22,7 +22,7 @@
             <button type="button" class="btn" onclick="closeSampleWelcomeModal()">サンプルを使い始める</button>
         </div>
     </div>
-</div>
+</dialog>
 
 <div id="checkerboard-pattern-modal" class="modal-overlay">
     <div class="modal-content" style="max-width: 720px;">
@@ -192,7 +192,7 @@
     </div>
 </dialog>
 
-<div id="roster-import-mode-modal" class="modal-overlay roster-import-mode-modal" style="display: none;" aria-modal="true" role="alertdialog">
+<dialog id="roster-import-mode-modal" class="modal-overlay roster-import-mode-modal" aria-label="名簿データの取り込み方法" aria-modal="true" role="alertdialog">
     <div class="modal-content" style="max-width: 520px;">
         <h2 style="border:none; font-size:1.3em; color: #2c3e50; margin-bottom: 8px;">名簿データの取り込み方法</h2>
         <p style="font-size: 0.92em; color: #555; margin: 0 0 10px 0; text-align: left;">既に名簿データがあります。Excelから貼り付けた内容をどのように反映しますか？</p>
@@ -202,7 +202,7 @@
             <button type="button" class="btn" style="padding:10px 20px;" onclick="replaceRosterImportMode()">全て置き換え</button>
         </div>
     </div>
-</div>
+</dialog>
 
 <div id="edge-attr-warning-modal" class="modal-overlay edge-attr-warning-modal" style="display: none;" aria-modal="true" role="alertdialog">
     <div class="modal-content" style="max-width: 520px;">
@@ -301,15 +301,17 @@
             <label><input type="radio" name="print-orientation" value="landscape" onchange="setPrintOrientation(this.value)" checked> A4横</label>
         </fieldset>
         <button type="button" class="btn btn-outline print-toolbar-btn" id="btn-print-view-toggle" onclick="togglePrintView()">教員視点</button>
-        <button type="button" class="btn btn-outline print-toolbar-btn" id="btn-print-settings-toggle" aria-expanded="false" aria-pressed="false" aria-controls="print-settings-panel" onclick="togglePrintSettingsPanel()">色設定</button>
+        <button type="button" class="btn btn-outline print-toolbar-btn" id="btn-print-settings-toggle" aria-expanded="false" aria-pressed="false" aria-controls="print-settings-panel" onclick="togglePrintSettingsPanel()">印刷項目・書式</button>
         <button type="button" class="btn btn-outline print-toolbar-btn" id="btn-print-inactive-toggle" onclick="togglePrintInactiveDisplay()">空席: 非表示</button>
     </div>
-    <div class="print-preview-help sr-only">用紙の向き・視点・色設定を確認後、「印刷・PDF」を押してください</div>
+    <div id="print-advice" role="status" hidden></div>
+    <div class="print-preview-help sr-only">用紙の向き・視点・印刷項目・書式を確認後、「印刷・PDF」を押してください</div>
 </div>
 <div id="print-preview-stage">
-    <aside id="print-settings-panel" class="no-print" hidden aria-label="色設定">
+    <aside id="print-settings-panel" class="no-print" hidden aria-label="印刷項目・書式">
         <div class="print-settings-panel-head">
-            <h2>色設定</h2>
+            <h2>印刷項目・書式</h2>
+            <p>クラスごとに保存。色・書体は座席表と共通です。</p>
         </div>
         <div class="print-settings-grid">
             <div id="ps-panel-layout" class="print-settings-section"></div>
@@ -329,18 +331,19 @@
 </div>
 
 <div class="tab-header no-print">
-    <button class="tab-btn active" onclick="switchTab('tab-main', event)">座席表・設定</button>
-    <button class="tab-btn" onclick="switchTab('tab-students', event)">名簿管理</button>
+    <button class="tab-btn active" aria-controls="tab-main" aria-pressed="true" onclick="switchTab('tab-main', event)">座席表・設定</button>
+    <button class="tab-btn" aria-controls="tab-students" aria-pressed="false" onclick="switchTab('tab-students', event)">名簿管理</button>
     <div class="tab-utility-actions" aria-label="使い方、表示と印刷">
-        <a class="btn btn-outline tab-utility-btn" href="../guide.html" target="_blank" rel="noopener">使い方</a>
+        <a class="btn btn-outline tab-utility-btn" href="./guide.html" target="_blank" rel="noopener">使い方</a>
         <button type="button" class="btn btn-outline tab-utility-btn" id="btn-ui-layout-toggle" onclick="toggleUiLayoutMode()" aria-pressed="true">画面: 横</button>
         <button class="btn btn-outline tab-utility-btn" id="btn-main-view-toggle" onclick="toggleView()">教員視点</button>
-        <button class="btn btn-outline tab-utility-btn" onclick="togglePrintMode()">印刷プレビュー</button>
+        <button class="btn btn-outline tab-utility-btn" id="btn-open-print" onclick="togglePrintMode()">印刷プレビュー</button>
     </div>
 </div>
 
 <div id="tab-main" class="tab-content active">
 
+    <div id="board-status" class="no-print" role="status"></div>
     <div id="preview-points-legend" class="preview-points-legend no-print" hidden>金枠の席は、今回の配置調整で優先ルールのポイントが残っている生徒です。</div>
 
     <div class="classroom-wrapper" id="classroom">
@@ -368,14 +371,15 @@
                 </div>
                 <button type="button" class="btn btn-outline" id="btn-seat-size" onclick="openSeatSizeModal()">座席数 6×7</button>
                 <button type="button" class="btn btn-outline" id="btn-edit-inactive" aria-label="空席設定" aria-pressed="false" aria-controls="seat-grid" onclick="toggleInactiveSeatEdit()">空席設定</button>
+                <button type="button" class="btn btn-outline" id="btn-board-zoom" aria-controls="seat-grid" aria-pressed="false" onclick="toggleBoardZoom()">座席を拡大</button>
             </div>
         </div>
 
         <div class="action-bar-bottom" id="main-action-controls">
             <div class="flex-row seat-action-buttons" style="gap: 10px;">
-                <button class="btn seat-action-button" style="padding: 10px 20px; font-size: 1.1em;" onclick="openCheckerboardPatternModal()">市松</button>
+                <button class="btn btn-outline seat-action-button" style="padding: 10px 20px; font-size: 1.1em;" onclick="openCheckerboardPatternModal()">市松</button>
                 <button class="btn seat-action-button" style="padding: 10px 20px; font-size: 1.1em;" onclick="prepareShuffle(false)">シャッフル</button>
-                <button class="btn seat-action-button" style="padding: 10px 20px; font-size: 1.1em;" onclick="openSortModal()">整列</button>
+                <button class="btn btn-outline seat-action-button" style="padding: 10px 20px; font-size: 1.1em;" onclick="openSortModal()">整列</button>
                 <button class="btn btn-outline seat-action-button" style="padding: 10px 15px;" onclick="resetPlacement()">クリア</button>
             </div>
             <div class="shuffle-candidate-controls" role="group" aria-label="最近のシャッフル候補">
@@ -396,8 +400,8 @@
     <div class="settings-bottom no-print" id="settings-bottom">
         <div class="settings-status-slot" id="settings-status-slot"></div>
         <div class="settings-action-slot" id="settings-action-slot"></div>
-        <div class="panel">
-            <h2>データ・履歴管理</h2>
+        <details class="panel board-tools" id="history-tools" open>
+            <summary>データ・履歴管理</summary>
             <div class="history-management-block">
                 <label for="history-memo-input" class="history-management-label">配置名（選択中の履歴）</label>
                 <div class="flex-row history-management-row">
@@ -429,11 +433,9 @@
                 <button class="btn btn-danger history-reset-button" onclick="clearAllHistories()">クラス履歴リセット</button>
                 <button class="btn btn-danger history-reset-button history-delete-all-button" onclick="openDeleteAllDataFlow()">全データ削除</button>
             </div>
-        </div>
-        <div class="panel">
-            <div class="flex-row" style="justify-content: space-between; border-bottom: 2px solid var(--primary); padding-bottom: 5px; margin-bottom: 8px;">
-                <h2 style="border:none; margin:0; width:auto;">座席内レイアウト設定</h2>
-            </div>
+        </details>
+        <details class="panel board-tools" id="layout-tools" open>
+            <summary>座席内レイアウト設定</summary>
             <table class="seat-layout-table" style="width:100%; border-collapse:collapse; font-size:0.85em; margin-bottom:8px;">
                 <thead>
                     <tr style="background:#f1f5f9;">
@@ -471,9 +473,9 @@
             <div id="gender-border-settings" class="main-gender-settings">
                 <div class="main-gender-title-row">
                     <div class="main-gender-title">色分け</div>
-                    <button id="btn-gender-border" class="btn btn-outline" type="button" onclick="toggleGenderBorder()" aria-pressed="false">OFF</button>
+                    <button id="btn-gender-border" aria-label="性別で色分け" class="btn btn-outline" type="button" onclick="toggleGenderBorder()" aria-pressed="false">OFF</button>
                     <span class="main-gender-fill-label">塗り</span>
-                    <button id="btn-gender-fill" class="btn btn-outline" type="button" onclick="toggleGenderFill()" aria-pressed="false" disabled>OFF</button>
+                    <button id="btn-gender-fill" aria-label="性別で塗り分け" class="btn btn-outline" type="button" onclick="toggleGenderFill()" aria-pressed="false" disabled>OFF</button>
                 </div>
                 <div class="main-gender-controls">
                     <label>男<select id="gb-boy-color" class="main-gender-color-select" onchange="saveAndRender()" aria-label="男子の枠線色"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6" selected>6</option></select></label>
@@ -482,52 +484,58 @@
                 </div>
             </div>
 
-        </div>
+        </details>
     </div>
 </div>
 
 <div id="tab-students" class="tab-content">
-    <div style="width: 100%; max-width: 1200px; display: grid; grid-template-columns: 1fr 340px; gap: 20px; height: 100%;">
-        <div style="display:flex; flex-direction:column; height: 100%;">
-            <div class="panel" style="margin-bottom: 10px;">
-                <div class="flex-row" style="justify-content: space-between; border-bottom: 2px solid var(--primary); padding-bottom: 10px; margin-bottom: 5px;">
-                    <div class="flex-row" style="row-gap: 6px;">
-                        <select id="class-select-students" onchange="switchClass('class-select-students')" aria-label="対象クラス" style="font-weight:bold; font-size:1.0em; width:160px;"></select>
-                        <h2 style="border:none; margin:0; padding:0; width:auto;"><label for="class-name-input">クラス名:</label></h2>
-                        <input type="text" id="class-name-input" style="font-size: 1.2em; font-weight: bold; width: 200px;" placeholder="例: 1年A組">
-                        <button class="btn" onclick="saveClassName()">保存</button>
-                    </div>
-                    <div class="flex-row">
-                        <button class="btn btn-outline" onclick="createNewClass()">新規作成</button>
-                        <button class="btn btn-danger" onclick="deleteCurrentClass()">クラス削除</button>
-                    </div>
+    <div class="roster-layout">
+        <div class="panel roster-input">
+            <div class="flex-row roster-classbar">
+                <select id="class-select-students" onchange="switchClass('class-select-students')" aria-label="対象クラス"></select>
+                <div class="flex-row class-name-fields">
+                    <label for="class-name-input">クラス名</label>
+                    <input type="text" id="class-name-input" placeholder="例: 1年A組">
+                    <button class="btn btn-outline" onclick="saveClassName()">クラス名を保存</button>
                 </div>
-                <textarea id="import-tsv" class="import-area" placeholder="Excelから「番号 / 氏名 / かな / 性別（男・女・空欄=指定なし） / 属性1 / 属性2 / 備考」の7列をコピーして貼り付け"></textarea>
-                <button class="btn btn-outline" style="max-width: 200px;" onclick="applyTSVToTable()">表に反映</button>
+                <div class="flex-row class-actions">
+                    <button class="btn btn-outline" onclick="createNewClass()">新規作成</button>
+                    <button class="btn btn-outline" onclick="deleteCurrentClass()">クラス削除</button>
+                </div>
             </div>
-
-            <div class="panel" style="flex-grow: 1; display:flex; flex-direction:column; margin-bottom: 0;">
-                <div class="flex-row" style="justify-content: space-between; align-items: center; gap: 12px;">
-                    <h2 style="width: auto; border:none; margin:0;">名簿データ (直接編集可能)</h2>
-                    <div class="roster-table-actions">
-                        <button type="button" id="btn-undo-roster" class="btn btn-outline roster-undo-button" onclick="undoRosterTableEdit()" disabled>元に戻す</button>
-                        <button type="button" class="btn btn-outline" style="flex-shrink: 0; white-space: nowrap; padding: 3px 12px; line-height: 1.2;" onclick="addRowToTable()">行を追加</button>
-                    </div>
+            <div id="roster-alert" role="alert" hidden></div>
+            <h2><label for="import-tsv">Excelから番号・氏名を貼り付ける</label></h2>
+            <p id="roster-columns">番号 ／ 氏名 <span>／ かな ／ 性別（男・女）／ 属性1 ／ 属性2 ／ 備考</span>　3列目以降は任意</p>
+            <div class="roster-paste">
+                <textarea id="import-tsv" class="import-area" aria-describedby="roster-columns" placeholder="見出しを除いてコピーし、ここに貼り付け"></textarea>
+                <button id="btn-roster-import" class="btn" onclick="applyTSVToTable()">編集表に反映</button>
+            </div>
+        </div>
+        <div class="panel roster-next">
+            <output id="roster-status" aria-live="polite"></output>
+            <button id="btn-roster-apply" class="btn" onclick="switchTab('tab-main', event, { focusBoard: true })">名簿を反映して座席表へ</button>
+            <p>「座席表・設定」タブへの切り替えでも、確認後に保存します。</p>
+        </div>
+        <div class="panel roster-editor">
+            <div class="flex-row roster-editor-heading">
+                <h2>名簿の編集表</h2>
+                <div class="roster-table-actions">
+                    <button type="button" id="btn-undo-roster" class="btn btn-outline roster-undo-button" onclick="undoRosterTableEdit()" disabled>元に戻す</button>
+                    <button type="button" class="btn btn-outline" onclick="addRowToTable()">行を追加</button>
                 </div>
-                <p style="font-size:0.78em; color:#64748b; margin:4px 0 0 0;">座席表タブへ切り替えると、全体ルール・備考欄の記法と、全体の行・列指定と備考の座席指定の論理矛盾のみを確認し、問題なければ自動で保存・反映されます。</p>
-                <div style="overflow-y: auto; flex-grow: 1; margin-top: 4px; border: 1px solid #ddd;">
+            </div>
+            <div class="roster-scroll">
                     <table class="data-table" id="students-table">
                         <thead>
                             <tr><th>番号</th><th>氏名</th><th>かな</th><th>性別</th><th>属性1</th><th>属性2</th><th>備考</th><th class="col-actions" scope="col"><button type="button" id="btn-roster-delete-mode" class="roster-delete-mode-button" onclick="toggleRosterDeleteMode()" aria-pressed="false" aria-label="行削除を有効にする" title="行削除を有効にする"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg><span class="sr-only">行削除を有効にする</span></button></th></tr>
                         </thead>
                         <tbody></tbody>
                     </table>
-                </div>
             </div>
         </div>
-
-        <div style="display:flex; flex-direction:column; gap: 15px;">
-            <div class="panel">
+        <div class="roster-options">
+            <details id="rule-details" class="panel">
+                <summary>詳細条件・全体ルール<span id="rules-active"></span></summary>
                 <h2><label for="overall-rules">全体ルール設定（必須ルール）</label></h2>
                 <textarea id="overall-rules" aria-describedby="ng-rule-status" style="height: 90px; width:100%;" placeholder="1行に1件。例：NG(01,02)"></textarea>
                 <div id="ng-rule-status" role="status" style="font-size:0.9em; overflow-wrap:anywhere;" hidden></div>
@@ -542,9 +550,9 @@
                     ※備考欄（@指定）・全体ルール・市松はすべて必須ルールです。競合時は配置できません。<br>
                     ※机ペア相手（a-b / c-d / e-f）の重複回避は、配置調整時の優先ルールで扱います。
                 </div>
-            </div>
-
-            <div class="panel">
+            </details>
+            <details id="score-details" class="panel">
+                <summary>優先ルール・ポイント設定</summary>
                 <h2 style="margin-bottom: 6px;">優先ルールのポイント設定</h2>
                 <p style="font-size: 0.8em; color: #555; margin: 0 0 8px 0; line-height: 1.45;">配置調整で使うポイントの基準値と、履歴が1段古くなるごとの減算幅です。最終配置は、まず一人にポイントが集中しないこと、次に分布、最後に総合ポイントの順で比較します。数値を変えると自動で保存されます。</p>
                 <table class="soft-score-table">
@@ -588,10 +596,10 @@
                     <button type="button" class="btn btn-outline" onclick="resetSoftScoresToDefaults()">初期値に戻す</button>
                 </div>
                 <p style="font-size: 0.75em; color: #777; margin: 8px 0 0 0;">前列・後列・過去ペア・窓側・廊下側・過去座席で、それぞれ別の基準と減算幅を指定できます（盤面にない属性の行は無効になります）。</p>
-            </div>
+            </details>
+            <details class="panel fairness-panel-compact">
+                <summary>座席ローテーション公平化</summary>
 
-            <div class="panel fairness-panel-compact" style="background: #fff3e0; border: 2px solid #e67e22; margin-bottom: 0;">
-                <h2 style="margin-bottom: 5px;">座席ローテーション公平化</h2>
                 <div style="font-size: 0.8em; color: #555; margin-bottom: 10px; line-height: 1.4;">
                     直近の履歴のうち、何「段階」まで前列・後列・窓側・廊下側・過去ペアの重複をポイントに含めるかを選びます。<b>0</b>はその項目をオフです（最大<b>5</b>）。<b>過去座席</b>のみ <b>8〜15</b> で参照段数を選びます（最大<b>15</b>）。<br>
                     ※座席・行・列の指定がある生徒は、前列・後列の重複をポイントに含めません。<b>座席指定</b>がある生徒は、過去座席の重複も参考表示のみです。過去ペアは常にポイント対象です。<br>
@@ -672,10 +680,9 @@
                         <button type="button" class="fairness-btn" data-value="8" onclick="setFairnessFromButton('seatNear', 8)">8</button>
                     </div>
                 </div>
-            </div>
-
-            <div class="cheat-sheet panel" style="background: #eef2f5; border: 2px solid var(--secondary); margin-bottom: 0;">
-                <h3 style="margin-top:0; border-bottom: 1px solid #ccc; padding-bottom:5px;">備考欄の記入例（必須ルール）</h3>
+            </details>
+            <details class="cheat-sheet panel">
+                <summary>備考欄の記入例・固定席</summary>
                 <div style="font-size:0.85em; margin-bottom:8px; color:#c0392b;"><b>※備考欄では <code>@(...)</code>（座席指定）と <code>NG(...)</code>（個別の隣接禁止）を使用できます。</b></div>
                 <b>座席指定</b>: <code>@(a1,b5)</code> (a1席かb5席に配置)<br>
                 <b>列指定</b>: <code>@(a,c,e)</code> (a/c/e列のどこかに配置)<br>
@@ -685,8 +692,7 @@
                     <b style="color:#2980b9;">注意:</b><br>
                     <span style="color:#555;">備考欄（@指定・個別NG）・全体ルール・市松は必須ルールです。全体ルールのNGでは <code>*</code> を使ったグループ指定もできます。机ペア相手の重複は優先ルールとして少なくなります。</span>
                 </div>
-            </div>
-
+            </details>
             <details class="technical-note">
                 <summary>配置調整のしくみ（技術情報）</summary>
                 <p>シャッフルは、履歴を見て偏りを抑える配置提案です。NGの相手を隣り合わせにしません。そのうえで、前列・後列・過去ペア・窓側／廊下側・過去座席のポイントを生徒ごとに集計します。最終配置は、最大個人ポイント→個人ポイントの分布→総合ポイントの順で比較します。初期候補を複数作成して調整を重ね、総合ポイントが0なら早期終了します。</p>
@@ -695,7 +701,7 @@
     </div>
 </div>
 
-<script src="app.js?v=20261215-seat-print-integrity"></script>
+<script src="app.js?v=20261215-rules-flow"></script>
 <dialog id="app-dialog" class="app-dialog" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-message">
     <h2 id="app-dialog-title">確認</h2><p id="app-dialog-message"></p>
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" id="app-dialog-cancel">キャンセル</button><button type="button" class="btn" id="app-dialog-ok">OK</button></div>

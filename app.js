@@ -258,9 +258,17 @@ function migratePreviousClassData() {
     writeClassStorageBatch(entries);
 }
 
+function showFormNotice(message, type = 'error') {
+    const notice = document.querySelector?.('#tab-students.active #roster-alert');
+    if (!notice) return showAlert(message, type);
+    notice.hidden = false;
+    notice.textContent = message;
+    notice.className = 'alert-' + type;
+}
+
 function reportSaveFailure(error) {
     console.error('保存エラー', error);
-    showAlert('保存できませんでした。入力内容を残しています。ブラウザの保存設定や空き容量を確認してから、もう一度お試しください。');
+    showFormNotice('保存できませんでした。入力内容を残しています。ブラウザの保存設定や空き容量を確認してから、もう一度お試しください。');
     return false;
 }
 
@@ -835,7 +843,7 @@ function resetSoftScoresToDefaults() {
     resetSoftScoresStateToDefaults();
     writeSoftScoresToInputs();
     saveCurrentClassData();
-    showAlert('優先ルールのポイント設定を初期値に戻しました。', 'success');
+    showFormNotice('優先ルールのポイント設定を初期値に戻しました。', 'success');
 }
 
 function coerceFairSeat(v) {
@@ -920,6 +928,7 @@ function updateFairnessButtonUI(kind, value) {
     if (container) {
         container.querySelectorAll('.fairness-btn').forEach(btn => {
             btn.classList.toggle('fairness-btn-active', parseInt(btn.dataset.value, 10) === v);
+            btn.setAttribute('aria-pressed', String(parseInt(btn.dataset.value, 10) === v));
         });
     }
 }
@@ -1862,12 +1871,12 @@ function showSampleWelcomeModal() {
     const banner = document.getElementById('sample-mode-banner');
     if (banner) banner.hidden = false;
     const modal = document.getElementById('sample-mode-modal');
-    if (modal) modal.style.display = 'flex';
+    if (modal && !modal.open) modal.showModal();
 }
 
 function closeSampleWelcomeModal() {
     const modal = document.getElementById('sample-mode-modal');
-    if (modal) modal.style.display = 'none';
+    if (modal) modal.close();
 }
 
 let appViewportSyncFrame = null;
@@ -1890,7 +1899,15 @@ function initializeApp() {
     initSeatLayoutTable();
     initColorPaletteUI();
     initPrintSettingsPanel();
-    initGrid(); loadAppSystemData(); loadCurrentClassData();
+    initGrid();
+    loadAppSystemData();
+    const freshClass = loadCurrentClassData();
+    initTeacherFlow();
+    if (!SAMPLE_MODE && freshClass && appData.classes.length === 1) {
+        document.getElementById('history-tools').open = false;
+        document.getElementById('layout-tools').open = false;
+        switchTab('tab-students');
+    }
     updateRegularRecoveryButton();
     updatePrintInactiveToggleUi();
     applyPrintOrientation();
@@ -1965,9 +1982,9 @@ function initSeatLayoutTable() {
     tbody.innerHTML = SEAT_LAYOUT_FIXED_META.map(meta => `
         <tr data-layout-key="${meta.key}">
             <td style="padding:6px 8px; border:1px solid #ddd;" title="${meta.label}" aria-label="${meta.label}">${meta.shortLabel || meta.label}</td>
-            <td style="text-align:center;border:1px solid #ddd;"><input type="checkbox" id="sl-print-${meta.key}" checked onchange="saveAndRender()"></td>
+            <td style="text-align:center;border:1px solid #ddd;"><input type="checkbox" id="sl-print-${meta.key}" aria-label="${meta.label}を印刷" checked onchange="saveAndRender()"></td>
             <td style="padding:4px;border:1px solid #ddd;">
-                <select id="sl-color-${meta.key}" onchange="saveAndRender()" style="width:100%;">
+                <select id="sl-color-${meta.key}" aria-label="${meta.label}の色番号" onchange="saveAndRender()" style="width:100%;">
                     ${[1, 2, 3, 4, 5, 6].map(n => `<option value="${n}"${n === meta.colorDefault ? ' selected' : ''}>${n}</option>`).join('')}
                 </select>
             </td>
@@ -1991,6 +2008,7 @@ function syncSeatLayoutFontButtons(metaKey, fontKey) {
     if (row) {
         row.querySelectorAll('.seat-layout-font-btn').forEach(btn => {
             btn.classList.toggle('seat-layout-font-btn--active', btn.getAttribute('data-font') === fontKey);
+            btn.setAttribute('aria-pressed', String(btn.getAttribute('data-font') === fontKey));
         });
     }
 }
@@ -2871,7 +2889,7 @@ function cancelSoftValidationConfirm() {
 
 function dismissRosterImportModeModal() {
     const modal = document.getElementById('roster-import-mode-modal');
-    if (modal) modal.style.display = 'none';
+    if (modal) modal.close();
     rosterImportModeAppendCallback = null;
     rosterImportModeReplaceCallback = null;
     rosterImportModeCancelCallback = null;
@@ -2890,7 +2908,8 @@ function showRosterImportModeConfirm(onAppend, onReplace, onCancel) {
     rosterImportModeAppendCallback = onAppend;
     rosterImportModeReplaceCallback = onReplace;
     rosterImportModeCancelCallback = onCancel;
-    modal.style.display = 'flex';
+    if (!modal.open) modal.showModal();
+    modal.oncancel = event => { event.preventDefault(); cancelRosterImportMode(); };
     if (!rosterImportModeEscListener) {
         rosterImportModeEscListener = e => {
             if (e.key === 'Escape' || e.key === 'Esc') cancelRosterImportMode();
@@ -2946,20 +2965,128 @@ function finishRosterCommitFromTable(tempStudents) {
     return true;
 }
 
+// 編集表の「未反映」は印刷ゲートと同じ比較を使う。入力中の表示更新では保存しない。
+function rosterHasPendingEdits() {
+    return document.getElementById('overall-rules').value !== constraintsBaselineRulesRaw
+        || rosterSnapshotForPrint() !== rosterBaselineForPrint;
+}
+
+function pendingRosterInputs() {
+    const pending = [];
+    if (document.getElementById('import-tsv').value.trim()) pending.push('貼り付けが未反映');
+    if (document.getElementById('class-name-input').value.trim() !== getCurrentClassName().trim()) pending.push('クラス名が未保存');
+    return pending;
+}
+
+function updateRosterStatus() {
+    const pending = pendingRosterInputs();
+    const dirty = rosterHasPendingEdits();
+    const count = Array.from(getRosterTableBody().rows).filter(row => row.cells[0].innerText || row.cells[1].innerText).length;
+    const seats = TOTAL_SEATS - inactiveSeats.size;
+    const status = document.getElementById('roster-status');
+    const summary = ['編集表 ' + count + '名', '有効 ' + seats + '席'];
+    if (count > seats) summary.push((count - seats) + '席不足');
+    if (dirty) pending.push('名簿・条件が未反映');
+    const text = [summary.join('・'), pending.join(' ／ ')].filter(Boolean).join('\n');
+    if (status.textContent !== text) status.textContent = text;
+    status.classList.toggle('needs-attention', count > seats || pending.length > 0);
+    const pasting = Boolean(document.getElementById('import-tsv').value.trim());
+    document.getElementById('btn-roster-import').classList.toggle('btn-outline', !pasting && count > 0);
+    document.getElementById('btn-roster-apply').disabled = pasting || (!count && !dirty && !currentStudents.length);
+    document.getElementById('rules-active').textContent = document.getElementById('overall-rules').value.trim() ? '（指定あり）' : '';
+}
+
+function updateBoardStatus() {
+    const status = document.getElementById('board-status');
+    const pending = pendingRosterInputs();
+    const count = currentStudents.length;
+    const missing = count - (TOTAL_SEATS - inactiveSeats.size);
+    const assigned = (previewAssignment || seatAssignment).filter(Boolean).length;
+    let message;
+    if (pending.length) message = pending.join(' ／ ') + '。名簿管理で確認してください';
+    else if (!count) message = '名簿管理で番号・氏名を取り込んでください';
+    else if (missing > 0) message = missing + '席不足。座席数を増やすか、空席設定を見直してください';
+    else if (!assigned) message = '席を設定 → シャッフル → 座席を確定 → 印刷プレビュー';
+    else if (getAssignmentIntegrityError()) message = '配置を見直してください';
+    else if (previewAssignment) message = '未確定・' + assigned + '/' + count + '名配置済み　確認して座席を確定';
+    else message = '配置済み・' + assigned + '/' + count + '名　次は印刷プレビュー';
+    if (status.textContent !== message) status.textContent = message;
+    status.classList.toggle('needs-attention', pending.length > 0 || missing > 0 || Boolean(previewAssignment));
+}
+
+function initTeacherFlow() {
+    const roster = document.getElementById('tab-students');
+    roster.addEventListener('input', event => {
+        document.getElementById('roster-alert').hidden = true;
+        if (!event.isComposing && !event.target.closest('.soft-score-table')) updateRosterStatus();
+    });
+    roster.addEventListener('compositionend', updateRosterStatus);
+    new MutationObserver(updateRosterStatus).observe(getRosterTableBody(), { childList: true });
+    document.querySelectorAll('.soft-score-input').forEach(field => {
+        const row = field.closest('tr');
+        const column = field.closest('td').cellIndex;
+        field.setAttribute('aria-label', row.cells[0].textContent + 'の' + field.closest('table').tHead.rows[0].cells[column].textContent);
+    });
+    document.querySelectorAll('.fairness-btn-group').forEach(group => {
+        group.setAttribute('aria-label', group.closest('.fairness-row').querySelector('.fairness-label').textContent);
+    });
+    // 画面上部の通知や候補の凡例が高さを変えたときも、実際の席の大きさに合わせ直す。
+    new ResizeObserver(() => {
+        const grid = document.getElementById('seat-grid');
+        if (document.body.classList.contains('ui-layout-landscape') && grid.clientWidth && grid.querySelector('.seat-content.is-fitted')) autoFitText();
+    }).observe(document.getElementById('seat-grid'));
+    document.addEventListener('keydown', event => {
+        if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !document.body.classList.contains('print-mode') || document.querySelector('dialog[open]')) return;
+        if (!document.getElementById('ps-color-palette').hidden) closePrintColorPalette(true);
+        else togglePrintMode();
+    });
+}
+
+function toggleBoardZoom() {
+    const board = document.getElementById('classroom');
+    const zoomed = board.classList.toggle('zoomed');
+    const button = document.getElementById('btn-board-zoom');
+    button.textContent = zoomed ? '全体表示に戻す' : '座席を拡大';
+    button.setAttribute('aria-pressed', String(zoomed));
+    board.scrollTop = 0;
+    autoFitText();
+}
+
+function focusRosterError(error) {
+    if (error.field === 'overall-rules') {
+        document.getElementById('rule-details').open = true;
+        document.getElementById('overall-rules').focus();
+    } else if (Number.isInteger(error.studentIndex)) {
+        // 空行は保存対象から除外されるため、配列の添字をそのまま表の行番号にしない。
+        const row = Array.from(getRosterTableBody().rows).filter(tr => tr.cells[0].innerText || tr.cells[1].innerText)[error.studentIndex];
+        if (row) focusRosterEditableCell(row.sectionRowIndex, error.field === 'flags' ? 6 : 0);
+    }
+}
+
 function switchTab(tabId, ev, navOpts) {
     navOpts = navOpts || {};
     if (exceptionMode) return;
     const applyTabSwitch = () => {
         if (tabId !== 'tab-main' && document.body.classList.contains('editing-inactive-seats')) clearManualMoveSelection();
+        document.getElementById('roster-alert').hidden = true;
         document.querySelectorAll('.tab-content').forEach(el => el.classList.remove('active'));
-        document.querySelectorAll('.tab-btn').forEach(el => el.classList.remove('active'));
-        const targetTab = document.getElementById(tabId);
-        if (targetTab) targetTab.classList.add('active');
-        const trigger = (ev && ev.currentTarget)
-            || (typeof window !== 'undefined' && window.event && window.event.currentTarget)
-            || Array.from(document.querySelectorAll('.tab-btn')).find(btn => (btn.getAttribute('onclick') || '').includes(`'${tabId}'`));
-        if (trigger && trigger.classList) trigger.classList.add('active');
-        if (tabId === 'tab-main') { updateCounters(); updateMainViewToggleUi(); renderAssignments(); }
+        document.getElementById(tabId).classList.add('active');
+        document.querySelectorAll('.tab-btn').forEach(button => {
+            const selected = button.getAttribute('aria-controls') === tabId;
+            button.classList.toggle('active', selected);
+            button.setAttribute('aria-pressed', String(selected));
+        });
+        if (tabId === 'tab-main') {
+            updateCounters();
+            updateMainViewToggleUi();
+            renderAssignments();
+            if (navOpts.focusBoard) {
+                resetMainLayoutScrollPositions();
+                const target = document.getElementById('btn-seat-size');
+                target.focus({ preventScroll: true });
+                if (target.matches(':focus-visible')) target.scrollIntoView({ block: 'nearest' });
+            }
+        } else updateRosterStatus();
     };
     if (!navOpts.skipRosterDirtyPrompt && tabId === 'tab-main') {
         const studentsTab = document.getElementById('tab-students');
@@ -3088,7 +3215,8 @@ function saveClassName() {
     cls.name = document.getElementById('class-name-input').value.trim() || '名称未設定';
     if (!saveAppSystemData()) { cls.name = previousName; return; }
     updateClassNameDisplay();
-    showAlert("クラス名を変更しました。", "success");
+    updateRosterStatus();
+    showFormNotice("クラス名を変更しました。", "success");
 }
 
 function createNewClass() {
@@ -3478,13 +3606,13 @@ function togglePrintView() {
 // 印刷だけで名簿を上書きしたり、未反映の変更を無視して旧名簿を出力したりしない。
 function getPrintError() {
     if (document.getElementById('import-tsv').value.trim()) {
-        return '「名簿管理」に未反映の貼り付けがあります。「表に反映」してから「座席表・設定」に切り替えるか、不要なら貼り付け欄を空にしてください。';
+        return '「名簿管理」に未反映の貼り付けがあります。「編集表に反映」を押してから「座席表・設定」に切り替えるか、不要なら貼り付け欄を空にしてください。';
     }
     if (document.getElementById('class-name-input').value.trim() !== getCurrentClassName().trim()) {
         return '「名簿管理」でクラス名を保存してから印刷してください。';
     }
     const rules = document.getElementById('overall-rules').value;
-    if (rules !== constraintsBaselineRulesRaw || rosterSnapshotForPrint() !== rosterBaselineForPrint) {
+    if (rosterHasPendingEdits()) {
         return '名簿または全体ルールに未反映の変更があります。「座席表・設定」に切り替えて変更を確認・保存してから印刷してください。';
     }
     const error = getAssignmentIntegrityError();
@@ -3532,7 +3660,10 @@ function togglePrintMode() {
         if (printRoot) printRoot.innerHTML = '';
     }
     // 印刷開始時は上で print DOM を一度だけ作成済み。通常画面の再描画は終了時だけ行う。
-    if (!isPrintMode) renderAssignments();
+    if (!isPrintMode) {
+        renderAssignments();
+        document.getElementById('btn-open-print').focus();
+    }
 }
 
 function getRenderConfig() {
@@ -3655,6 +3786,7 @@ function renderPrintLayout(focusGap = null) {
         requestAnimationFrame(() => {
             if (generation !== printRenderGeneration || !document.body.classList.contains('print-mode')) return;
             fitPrintSheet(grid, visibleRows, visibleCols);
+            updatePrintAdvice();
             updatePrintToolbarInset();
             updatePrintPreviewChromeLayout();
             if (focusGap) requestAnimationFrame(() => {
@@ -3663,6 +3795,22 @@ function renderPrintLayout(focusGap = null) {
             });
         });
     });
+}
+
+// 画面の縮小率ではなく、A4実寸でフィットした文字の最小サイズを目安として示す。
+function updatePrintAdvice() {
+    const notice = document.getElementById('print-advice');
+    const sizes = Array.from(document.querySelectorAll('#print-root .seat-fixed-text'), text => parseFloat(text.style.fontSize) * 72 / 96);
+    const min = Math.min(...sizes);
+    const messages = [];
+    if (previewAssignment) messages.push('未確定の配置です');
+    if (!sizes.length) messages.push('表示する項目がないため、座席は枠だけを印刷します');
+    else if (min < 8) {
+        const suggestion = printOrientation === 'portrait' ? 'A4横にするか、印刷項目を減らしてみてください' : '印刷項目や通路の幅を見直してください';
+        messages.push('最小文字 約' + min.toFixed(1) + 'pt。' + suggestion);
+    }
+    notice.hidden = messages.length === 0;
+    notice.textContent = messages.join(' ／ ');
 }
 
 function fitPrintSheet(grid, rows, cols) {
@@ -3832,6 +3980,9 @@ function updateGridRowsVisibility() {
     grid.style.gap = '0';
     grid.style.gridTemplateColumns = tracks(gaps.columns);
     grid.style.gridTemplateRows = tracks(gaps.rows);
+    // 全体表示でも、拡大ブラウザや低いウィンドウでは行を潰さずスクロールに切り替える。
+    grid.style.setProperty('--visible-rows', visibleRows);
+    grid.style.setProperty('--row-gaps', gaps.rows.reduce((sum, n) => sum + n * 4, 0) + 'px');
     for (let i = 0; i < TOTAL_SEATS; i++) {
         const seatEl = getSeatElement(i);
         const row = Math.floor(i / NUM_COLS);
@@ -4004,7 +4155,7 @@ function initPrintSettingsPanel() {
     ].map(keys => keys.map(key => SEAT_LAYOUT_FIXED_META.find(meta => meta.key === key)).filter(Boolean));
     layout.innerHTML = `<div class="print-layout-groups">${fixedGroups.map(metas => `<div class="print-layout-group">${createPrintLayoutTable(metas)}</div>`).join('')}</div>`;
     colors.innerHTML = createPrintColorControls();
-    gender.innerHTML = `<div class="print-gender-settings"><div class="print-gender-active"><span>色分け</span><button id="ps-gb-active" class="btn btn-outline print-gender-toggle" type="button" aria-pressed="false">OFF</button><span>塗り</span><button id="ps-gb-fill" class="btn btn-outline print-gender-toggle" type="button" aria-pressed="false" disabled>OFF</button></div><div class="print-gender-controls"><label class="print-gender-field"><span>男</span><span class="print-gender-select"><select id="ps-gb-boy" data-gender-property="boy" aria-label="男子の枠線色">${[1,2,3,4,5,6].map(n => `<option value="${n}">${n}</option>`).join('')}</select></span></label><label class="print-gender-field"><span>女</span><span class="print-gender-select"><select id="ps-gb-girl" data-gender-property="girl" aria-label="女子の枠線色">${[1,2,3,4,5,6].map(n => `<option value="${n}">${n}</option>`).join('')}</select></span></label><label class="print-gender-field print-gender-style"><span>線</span><select id="ps-gb-style" data-gender-property="style" aria-label="色分けの線種"><option value="solid">通常</option><option value="thick">太線</option><option value="double">二重線</option></select></label></div></div>`;
+    gender.innerHTML = `<div class="print-gender-settings"><div class="print-gender-active"><span>色分け</span><button id="ps-gb-active" aria-label="性別で色分け" class="btn btn-outline print-gender-toggle" type="button" aria-pressed="false">OFF</button><span>塗り</span><button id="ps-gb-fill" aria-label="性別で塗り分け" class="btn btn-outline print-gender-toggle" type="button" aria-pressed="false" disabled>OFF</button></div><div class="print-gender-controls"><label class="print-gender-field"><span>男</span><span class="print-gender-select"><select id="ps-gb-boy" data-gender-property="boy" aria-label="男子の枠線色">${[1,2,3,4,5,6].map(n => `<option value="${n}">${n}</option>`).join('')}</select></span></label><label class="print-gender-field"><span>女</span><span class="print-gender-select"><select id="ps-gb-girl" data-gender-property="girl" aria-label="女子の枠線色">${[1,2,3,4,5,6].map(n => `<option value="${n}">${n}</option>`).join('')}</select></span></label><label class="print-gender-field print-gender-style"><span>線</span><select id="ps-gb-style" data-gender-property="style" aria-label="色分けの線種"><option value="solid">通常</option><option value="thick">太線</option><option value="double">二重線</option></select></label></div></div>`;
     layout.querySelectorAll('[data-layout-property]').forEach(control => control.addEventListener('change', () => {
         const value = control.dataset.layoutProperty === 'print' ? control.checked : control.value;
         setPrintLayoutField(control.dataset.layoutKey, control.dataset.layoutProperty, value);
@@ -4283,12 +4434,14 @@ function applyParsedRosterRows(rows, mode) {
     rows.forEach(row => addRowToTable(row, { recordUndo: false }));
     const ta = document.getElementById('import-tsv');
     if (ta) ta.value = '';
+    updateRosterStatus();
+    document.getElementById('btn-roster-apply').focus();
 }
 
 function applyTSVToTable() {
     const ta = document.getElementById('import-tsv');
     const text = ta ? ta.value.trim() : '';
-    if (!text) return;
+    if (!text) { ta?.focus(); return; }
     const rows = parseRosterTsvRows(text);
     const tbody = document.querySelector('#students-table tbody');
     const hasExistingRows = !!(tbody && tbody.querySelector('tr'));
@@ -4327,10 +4480,10 @@ function buildTempStudentsFromRosterTable() {
  */
 function commitRosterFromTableToStoredState(done) {
     const tempStudents = buildTempStudentsFromRosterTable();
-    const rulesText = document.getElementById('overall-rules') ? document.getElementById('overall-rules').value.trim() : '';
+    const rulesText = document.getElementById('overall-rules')?.value || '';
     const v = validateRosterSaveConstraints(tempStudents, rulesText);
     if (!v.ok) {
-        showRosterHardValidationModal(v.html, () => { if (done) done(false); });
+        showRosterHardValidationModal(v.html, () => { focusRosterError(v); if (done) done(false); });
         return false;
     }
     const soft = checkSoftConstraintsWarning(tempStudents, rulesText);
@@ -6621,6 +6774,7 @@ async function executeSmartShuffle(tempStudents, isCheckerboard, shuffleRun) {
 
 function renderAssignments() {
     if(exceptionMode) return;
+    updateBoardStatus();
     updateGridRowsVisibility();
     const seatGridElement = document.getElementById('seat-grid');
     if (seatGridElement) {
@@ -6801,6 +6955,7 @@ function commitSeats() {
         return showAlert('番号順の配置が必須ルールを満たしません。配置内容を確認してください。');
     }
 
+    const fromKeyboard = document.activeElement?.id === 'btn-commit' && document.activeElement.matches(':focus-visible');
     const assignment = [...previewAssignment];
     const memo = pendingHistoryMemoOnCommit || '';
     const shuffleMeta = pendingHistoryShuffleMeta ? { ...pendingHistoryShuffleMeta } : null;
@@ -6840,6 +6995,7 @@ function commitSeats() {
     updateHistorySelect();
     renderAssignments();
     showAlert("座席を確定し、履歴に保存しました。", "success");
+    if (fromKeyboard) document.getElementById('btn-open-print').focus();
 }
 
 function cancelPreview() {
@@ -8018,6 +8174,7 @@ function saveCurrentClassData(overrides = {}) {
 }
 
 function loadCurrentClassData() {
+    document.getElementById('roster-alert').hidden = true;
     invalidateManualSwapEvalCache();
     clearManualMoveSelection({ render: false, hideMessage: false });
     classReadFailed = false;
@@ -8099,7 +8256,8 @@ function loadCurrentClassData() {
         lastUsedShuffleSeed = null;
         lastBackupAt = '';
         resetClassScopedSettingsUI();
-        applySeatLayoutToUI(null);
+        // 初回・新規クラスのみ。旧データ（項目の指定がない形式を含む）は従来のまま読み込む。
+        applySeatLayoutToUI(SEAT_LAYOUT_FIXED_META.map(({ key }) => ({ key, print: key === 'id' || key === 'name' })));
         applySeatColorCssVariablesAndSwatches();
     }
     clearRosterUndoHistory();
@@ -8115,6 +8273,7 @@ function loadCurrentClassData() {
     updateSeatSizeButton();
     renderAssignments();
     syncConstraintsBaselineFromPersisted();
+    if (document.getElementById('tab-students').classList.contains('active')) updateRosterStatus();
     if (classReadFailed || systemReadFailed) {
         const key = PREFIX + (systemReadFailed ? 'system' : 'data_' + appData.currentClassId);
         showAlert('保存データを読み込めませんでした。元のデータを保持しています。バックアップを確認してください。', 'error', {
@@ -8134,6 +8293,7 @@ function loadCurrentClassData() {
         });
     } else if (seatAssignment.some(Boolean)) refreshAssignmentNotice();
     else hideAlert();
+    return !data && !classReadFailed && !systemReadFailed;
 }
 
 function updateHistorySelect() {

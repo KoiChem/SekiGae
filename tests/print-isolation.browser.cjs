@@ -100,10 +100,10 @@ print(json.dumps([len(pages), round(float(box.width)), round(float(box.height)),
         await page.goto('https://seat.test/index.html');
         await click('名簿管理');
         await page.locator('#class-name-input').fill('TESTCLASS');
-        await click('保存');
+        await click('クラス名を保存');
         const paste = page.locator('#import-tsv');
         await paste.fill('X01\tOLDNAME\t\t\tHIDDEN\t\tNG(X02)\nX02\tOTHER');
-        await click('表に反映');
+        await click('編集表に反映');
         await click('座席表・設定');
         await block(/配置|座席/);
         // Remove the NG rule before the intentionally adjacent two-person sort.
@@ -133,6 +133,7 @@ print(json.dumps([len(pages), round(float(box.width)), round(float(box.height)),
         assert.match(changed, /NEWNAME/);
         assert.doesNotMatch(changed, /OLDNAME/);
         // A stored seat snapshot may have an old name under a still-valid ID.
+        await page.locator('#history-tools summary').click();
         await page.locator('#history-select').selectOption('');
         await page.locator('#history-select').selectOption('0');
         await block(/氏名/);
@@ -147,6 +148,7 @@ print(json.dumps([len(pages), round(float(box.width)), round(float(box.height)),
         assert.equal(await paste.inputValue(), 'Z01\tPASTED\tSECRET');
         await click('名簿管理');
         await paste.fill('');
+        await page.locator('#rule-details summary').click();
         await page.locator('#overall-rules').fill('NG(X01,X02)');
         await block(/座席表・設定/);
         await page.locator('#overall-rules').fill('');

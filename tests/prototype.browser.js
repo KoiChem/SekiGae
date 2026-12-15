@@ -25,6 +25,7 @@ async page => {
     try {
         await p.setViewportSize({width:1366,height:1024});await p.goto(base+'index.html');await p.waitForFunction(()=>typeof currentStudents!=='undefined');
         check(await p.evaluate(()=>currentStudents.length===0&&document.body.classList.contains('ui-layout-landscape')),'official edition starts clean in a new browser');
+        await p.getByRole('button', { name: '座席表・設定', exact: true }).click();
         const fixture=await p.evaluate(async()=>{
             const data=await(await fetch('meibo_sample.json')).json();
             const [,cls]=JSON.parse(data.SekiGaeTrial_sample_v1_system).classes;
