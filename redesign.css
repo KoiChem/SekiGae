@@ -293,8 +293,21 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
 .redesign #alert-box.alert-success { background:#edf8f2; color:var(--b-good); border:1px solid #b7ddce; }
 .redesign #alert-box .alert-action-button { margin-top:8px; }
 .redesign #alert-box .alert-action-button + .alert-action-button { margin-left:8px; }
-.b-sizing,.b-candidate-row { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
-.b-candidate-row { grid-template-columns:minmax(0,1fr); }
+/* One set of commands, independent of the current preview and the settings scroll. */
+.b-placement { display:contents; }
+#arrange-methods {
+    flex:none; display:grid; grid-template-columns:1.38fr .86fr 1fr; gap:8px;
+    margin-inline:var(--b-gutter); padding-block:14px; border-bottom:1px solid var(--b-line);
+}
+#arrange-methods button { min-height:48px; gap:5px; padding:6px 4px; font-size:14px; white-space:nowrap; }
+#arrange-methods button.b-primary:not(:disabled) {
+    color:white; background:var(--b-blue); border-color:var(--b-blue); box-shadow:0 2px 0 #0a4590; font-weight:700;
+}
+#arrange-methods button.b-primary:not(:disabled):hover { background:#0f519f; }
+#arrange-methods button.b-primary:focus-visible { outline:3px solid white; outline-offset:-6px; }
+#main-status-controls button[onclick="resetPlacement()"]:not(:hover) { color:var(--b-sub); border-color:transparent; }
+#main-status-controls button[onclick="resetPlacement()"] { justify-content:center; grid-column:1/-1; }
+.b-sizing { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
 .redesign .b-sizing button:is(#btn-seat-size,#btn-size-rows) { min-height:58px; justify-content:flex-start; gap:9px; padding:6px 12px; }
 .b-sizing span { font-size:17px; text-align:left; }
 .b-sizing small { display:block; margin-bottom:3px; font-size:11px; color:var(--b-sub); }
@@ -302,8 +315,7 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
 .redesign .b-pager button:is(#btn-candidate-older,#btn-candidate-newer) { width:46px; padding:0; }
 .b-pager > div { text-align:center; font-size:15px; font-weight:600; color:var(--b-ink); }
 .b-pager #shuffle-candidate-status { display:block; font-size:12px; font-weight:500; color:var(--b-sub); }
-#reshuffle-slot button { width:100%; }
-#reshuffle-slot:empty, .b-candidate-row:not(:has(button:not([hidden]))), .b-equal:has(.is-action-hidden):not(:has(button:not(.is-action-hidden))) { display:none; }
+.b-equal:has(.is-action-hidden):not(:has(button:not(.is-action-hidden))) { display:none; }
 .redesign #main-action-controls .b-equal button { padding-inline:6px; font-size:14px; }
 .redesign #history-tools .history-extra-actions { display:grid; grid-template-columns:1fr; gap:8px; margin:0; }
 .redesign #copy-source { color:var(--b-sub); font-size:14px; }
@@ -339,6 +351,60 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
 .redesign .modal-content button { min-height:38px; border-radius:8px; }
 .redesign .modal-content h2 { line-height:1.4; }
 
+/* Seat method dialogs: keep both options visible together, including on a phone. */
+.redesign :is(#checkerboard-pattern-modal,#sort-modal-overlay,#modal-overlay,#edge-attr-warning-modal) .modal-content {
+    box-sizing:border-box; width:min(600px,calc(100vw - 20px)); padding:22px; border-radius:16px; color:var(--b-ink);
+}
+.redesign :is(#checkerboard-pattern-modal,#sort-modal-overlay,#modal-overlay,#edge-attr-warning-modal) button {
+    min-height:44px; font:inherit; font-weight:600; padding:9px 14px; border-radius:9px;
+}
+.redesign :is(#checkerboard-pattern-modal,#sort-modal-overlay,#modal-overlay,#edge-attr-warning-modal) button:focus-visible {
+    outline:3px solid var(--b-ink); outline-offset:2px;
+}
+.b-sort-options { display:grid; gap:12px; margin-bottom:20px; text-align:left; }
+.b-sort-options > div { display:grid; grid-template-columns:6em 1fr 1fr; align-items:center; gap:8px; font-size:15px; }
+.b-sort-options span { font-weight:600; }
+.b-sort-options small { display:block; color:var(--b-sub); font-weight:500; }
+.b-sort-options label {
+    display:flex; align-items:center; gap:6px; padding:5px 8px; min-height:44px; cursor:pointer;
+    border:1px solid var(--b-rule); border-radius:8px; line-height:1.4;
+}
+.b-sort-options input { margin:0; accent-color:var(--b-blue); flex:none; }
+.b-sort-options label:has(:checked) { border-color:var(--b-blue); background:var(--b-soft); color:#124d96; }
+.b-sort-options label:has(:focus-visible) { outline:2px solid var(--b-blue); outline-offset:1px; }
+.b-sort-actions { display:grid; grid-template-columns:1fr 1fr; gap:10px; }
+#checkerboard-pattern-options { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.redesign .cb-option-card { width:auto; min-width:0; border-radius:12px; border:1px solid var(--b-rule); padding:14px; }
+.redesign .cb-option-card .btn { margin-top:auto; }
+.redesign .cb-mini-wrap { flex-direction:column-reverse; width:100%; gap:10px; }
+.redesign .cb-mini-grid {
+    display:grid; width:min(calc(100% - 12px),calc(var(--cb-cols) * 23px + 3px));
+    height:min(29vh,calc(var(--cb-rows) * 19px + 3px));
+    grid-template-columns:repeat(var(--cb-cols),minmax(0,1fr)) !important;
+    grid-template-rows:repeat(var(--cb-rows),minmax(0,1fr)) !important;
+}
+.redesign .cb-mini-cell { width:auto; height:auto; }
+.redesign .cb-mini-cell.cb-boy { background:color-mix(in srgb,var(--boy-border) 28%,var(--boy-bg)); }
+.redesign .cb-mini-cell.cb-girl { background:color-mix(in srgb,var(--girl-border) 28%,var(--girl-bg)); }
+.redesign .cb-mini-cell.cb-inactive { background:repeating-linear-gradient(45deg,#eef3f8 0 3px,#b6c5d5 3px 4px); }
+.redesign .cb-mini-desk { max-width:86%; background:var(--b-ink); }
+.redesign .cb-a1-badge { background:var(--b-ink); top:-7px; left:-8px; padding:1px 4px; }
+.redesign :is(.cb-mini-grid,.cb-a1-badge) { transform:scaleY(-1); }
+.redesign .is-student-view .cb-mini-wrap { flex-direction:column; }
+.redesign .is-student-view :is(.cb-mini-grid,.cb-a1-badge) { transform:scaleX(-1); }
+.redesign .cb-status-ok { color:var(--b-good); }
+.redesign .cb-status-ng { overflow-wrap:anywhere; }
+@media (max-width:600px) {
+    .redesign :is(#checkerboard-pattern-modal,#sort-modal-overlay,#modal-overlay,#edge-attr-warning-modal) .modal-content { padding:16px 12px; }
+    .b-sort-options > div { grid-template-columns:1fr 1fr; font-size:14px; }
+    .b-sort-options span { grid-column:1/-1; }
+    .b-sort-options small { display:inline; margin-left:8px; }
+    .b-sort-options label { padding:5px; gap:4px; text-wrap:balance; }
+    .redesign .cb-option-card { padding:10px 6px; font-size:14px; }
+    .redesign #checkerboard-pattern-modal .cb-option-card button { padding:7px 3px; }
+    #checkerboard-pattern-options { gap:8px; }
+}
+
 /* Same actions on portrait PCs in a two-column tray below the surface.
    The footer is the third track; it never overlays table cells or controls. */
 @media (max-width:1250px) {
@@ -347,6 +413,7 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign .b-title { padding-inline:14px; }
     .redesign .b-toolbar button:is([type=button]) { padding:6px 9px; }
     .redesign .b-summary { margin-inline:14px; }
+    .redesign.ui-layout-landscape #arrange-methods button { font-size:13px; gap:4px; }
     .redesign .b-foot { margin-inline:14px; }
     .redesign .b-scroller { padding-inline:14px; }
     .redesign #classroom { margin-inline:12px; padding-inline:11px; }
@@ -393,9 +460,23 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign.ui-layout-portrait #main-status-controls :is(h2,.b-sizing,hr),
     .redesign.ui-layout-portrait .b-work .b-paste-only.b-choices :is(h2,#roster-columns,hr,#redesign-copy-start) { grid-column:1/-1; }
     .redesign.ui-layout-portrait #main-status-controls hr { margin:1px 0; }
-    .redesign.ui-layout-portrait .b-candidate-row { grid-template-columns:repeat(2,minmax(0,1fr)); }
-    .redesign.ui-layout-portrait .b-candidate-row:not(:has(#btn-shuffle)) { grid-template-columns:minmax(0,1fr); }
-    .redesign.ui-layout-portrait #main-status-controls .b-equal button { font-size:13px; gap:5px; }
+    .redesign.ui-layout-portrait #tab-main[data-board="setup"] #main-status-controls { gap:16px 12px; }
+    .redesign.ui-layout-portrait #tab-main[data-board="setup"] #main-status-controls button.b-choice { min-height:52px; }
+    body.redesign.ui-layout-portrait #tab-main.b-work.active {
+        grid-template-rows:minmax(0,1fr) clamp(260px,24vh,282px) 60px;
+    }
+    .redesign.ui-layout-portrait #settings-bottom { margin-block:12px; }
+    .redesign.ui-layout-portrait #candidate-panel { gap:8px; }
+    .redesign.ui-layout-portrait .b-placement { display:block; grid-area:2/1; width:235px; margin:17px; }
+    .redesign.ui-layout-portrait .b-placement .b-summary { width:auto; margin:0; }
+    .redesign.ui-layout-portrait #arrange-methods {
+        grid-template-columns:1fr 1fr; margin:15px 0 0; padding:12px 0 0; border-top:1px solid var(--b-line); border-bottom:none;
+    }
+    .redesign.ui-layout-portrait #arrange-methods button { min-height:45px; }
+    .redesign.ui-layout-portrait #btn-shuffle { grid-column:1/-1; }
+    /* Before any placement there is no footer action. Give that space back to settings. */
+    .redesign.ui-layout-portrait #tab-main:has(#board-foot[hidden]) :is(.b-scroller,.b-placement),
+    .redesign.ui-layout-portrait #tab-main:has(#board-foot[hidden]) .b-tools::before { grid-row:2/4; }
     .redesign.ui-layout-portrait #layout-tools { display:grid; grid-template-columns:minmax(235px,1fr) minmax(0,1fr); gap:9px 12px; align-items:start; }
     .redesign.ui-layout-portrait #layout-tools .b-between { grid-column:1/-1; }
     .redesign.ui-layout-portrait #layout-tools .seat-layout-table { grid-area:2/1/span 3/2; }
@@ -419,6 +500,8 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign.ui-layout-landscape .b-choices button { font-size:14px; }
     .redesign.ui-layout-landscape .b-scroller .b-sizing button { padding-inline:6px !important; }
     .redesign.ui-layout-landscape .b-summary { margin:0 10px; }
+    .redesign.ui-layout-landscape #arrange-methods { margin-inline:10px; }
+    .redesign.ui-layout-landscape #arrange-methods button { flex-direction:column; min-height:56px; }
     .redesign.ui-layout-landscape .b-summary > div:nth-child(2) { padding-left:14px; }
     .redesign.ui-layout-landscape .b-paste-frame:not(.has-text) .b-columns span { padding:0 4px; font-size:12px; }
 }
@@ -429,8 +512,9 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
 }
 @media (max-height:780px) and (min-width:761px) {
     .redesign .b-summary { padding-block:12px; }
+    .redesign.ui-layout-landscape #arrange-methods { padding-block:9px; }
     .redesign .b-scroller { padding-block:10px; }
-    .redesign .b-foot { padding-top:9px; gap:7px; margin-bottom:12px; }
+    .redesign .b-foot { padding-top:9px; gap:8px; margin-bottom:12px; }
     .redesign .b-title { min-height:62px; }
     .redesign #classroom { margin-bottom:10px; gap:8px; padding:10px; }
     .redesign #classroom .seat-grid#seat-grid { --b-track-y:2px; --b-track-x:3px; }
@@ -463,6 +547,8 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign .b-work .b-tools::before { display:none; }
     .redesign .b-work .b-tools .b-summary { flex:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; width:auto; padding:14px 0; margin:0 14px; border-bottom:1px solid var(--b-line); }
     .redesign .b-summary strong { font-size:23px; }
+    #arrange-methods { order:-2; margin-inline:13px; padding:13px 0; }
+    .redesign:is(.ui-layout-portrait,.ui-layout-landscape) #arrange-methods button { font-size:15px; }
     .redesign .b-work .b-scroller { flex:none; height:auto; padding:13px; border:0; margin:0; overflow:visible; }
     .redesign .b-work .b-tools .b-foot { display:flex; flex-direction:column; align-items:stretch; margin:0 13px 13px; padding:11px 0 0; border-top:1px solid var(--b-line); gap:9px; }
     body.redesign:is(.ui-layout-portrait,.ui-layout-landscape) .b-work .b-foot button:is(.b-primary,#btn-commit,#btn-cancel-preview) { width:100%; min-height:48px; padding-inline:8px; font-size:15px; }
@@ -508,6 +594,11 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign .b-work .roster-options details { width:100%; }
     .redesign .b-work .roster-options .soft-score-table :is(th,td) { font-size:12px; }
     .redesign .b-scroller .main-color-palette-grid { gap:8px; }
+}
+@media (max-width:365px) {
+    .redesign:is(.ui-layout-portrait,.ui-layout-landscape) #arrange-methods button {
+        flex-direction:column; font-size:13px; gap:4px; min-height:56px;
+    }
 }
 @media (max-width:400px) {
     .redesign #btn-main-view-toggle .b-icon,.redesign #btn-board-zoom .b-icon { display:none; }

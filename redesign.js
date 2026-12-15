@@ -457,6 +457,11 @@
             } else if (prev) byId('btn-open-' + prev).focus();
         }
     }
+    main.addEventListener('arrangement-created', () => {
+        // A placement command is available even when History or Format is open.
+        if (panel) openPanel();
+        else byId('settings-bottom').scrollTop = 0;
+    });
     function updateCopySource() {
         const select = byId('history-select');
         set('copy-source', '番号コピー：' + (select.value !== '' ? '選択中の履歴' : '現在の盤面'));
@@ -495,6 +500,11 @@
             moreSetup = false;
             main.dataset.board = state;
             byId('settings-bottom').scrollTop = 0;
+            // On phones, restoring from the pager or committing below the board
+            // should reveal the result, not leave the class scrolled out of view.
+            if (matchMedia('(max-width:760px)').matches && (state === 'confirmed' || pendingHistoryShuffleMeta)) {
+                main.scrollTop = 0;
+            }
         }
         const editing = body.classList.contains('editing-inactive-seats');
         set('board-count', placed ? placed + ' / ' + count : count);
@@ -514,14 +524,17 @@
         const oldCandidates = shuffleCandidates.length > 0;
         byId('candidate-panel').hidden = !secondary && !oldCandidates;
         one('.b-pager').hidden = !oldCandidates;
-        const shuffle = byId('btn-shuffle');
-        const target = secondary ? byId('reshuffle-slot') : byId('board-foot');
-        if (shuffle.parentNode !== target) target.appendChild(shuffle);
-        shuffle.classList.toggle('b-primary', !secondary);
-        shuffle.hidden = Boolean(problem) && !secondary;
-        shuffle.querySelector('span').textContent = previewing ? 'もう一度シャッフル' : 'シャッフル';
-        set('candidate-heading',previewing ? pendingHistoryShuffleMeta ? 'シャッフル候補' : previewAssignment === sortPreview ? '番号順の候補' : '変更中の配置' : secondary ? '別の配置を作る' : '最近の候補');
-        set('candidate-ordinal',shuffleCandidateIndex < 0 ? '候補' : '候補 ' + (shuffleCandidateIndex+1) + ' / ' + shuffleCandidates.length);
+        const blocked = Boolean(problem);
+        for (const button of byId('arrange-methods').querySelectorAll('button')) button.disabled = blocked;
+        byId('btn-shuffle').classList.toggle('b-primary', !secondary && !blocked);
+        byId('board-foot').hidden = !secondary && !blocked;
+        let heading = oldCandidates ? '最近の候補' : '座席の設定';
+        if (previewing) {
+            if (pendingHistoryShuffleMeta) heading = pendingHistoryShuffleMeta.isCheckerboard ? '市松の候補' : 'シャッフル候補';
+            else heading = previewAssignment === sortPreview ? '番号順の候補' : '変更中の配置';
+        }
+        set('candidate-heading',heading);
+        set('candidate-ordinal',shuffleCandidateIndex < 0 ? 'シャッフル・市松' : '候補 ' + (shuffleCandidateIndex+1) + ' / ' + shuffleCandidates.length);
         byId('btn-trial-print').hidden = !previewing;
         byId('btn-board-print').hidden = state !== 'confirmed' || Boolean(problem || integrity);
         byId('btn-repair').hidden = !problem && !integrity;
@@ -570,16 +583,22 @@
     // state created by the first. Held keys also must not trigger a new action.
     let pointerAction = null;
     document.addEventListener('click', e => {
-        const button = e.target.closest('.b-foot button, .print-toolbar-print');
-        if (!button || !e.detail) return;
+        if (!e.detail) return;
+        const button = e.target.closest('.b-foot button, #arrange-methods button, .print-toolbar-print');
+        // A short phone can scroll a seat under the tap when Commit reveals the result.
+        const revealedSeat = pointerAction?.target.id === 'btn-commit' && e.target.closest('#seat-grid .seat');
+        if (!button && !revealedSeat) return;
         const now = performance.now();
-        if (pointerAction && button !== pointerAction.target && now - pointerAction.time < 520 &&
+        // A fast shuffle can finish before the second tap of a double click.
+        const sameButton = button === pointerAction?.target;
+        const guardMs = !sameButton ? 520 : button.id === 'btn-shuffle' ? 300 : 0;
+        if (pointerAction && now - pointerAction.time < guardMs &&
             Math.hypot(e.clientX-pointerAction.x, e.clientY-pointerAction.y) < 9) {
             e.preventDefault();
             e.stopImmediatePropagation();
             return;
         }
-        pointerAction = {target:button, time:now, x:e.clientX, y:e.clientY};
+        if (button) pointerAction = {target:button, time:now, x:e.clientX, y:e.clientY};
     },true);
     document.addEventListener('keydown', e => {
         if (e.isComposing) return;
