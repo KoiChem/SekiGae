@@ -75,6 +75,7 @@
     }
     #print-preview-stage .print-toolbar-cancel { margin-left: auto; }
     #print-preview-stage .bp-lower-cancel { display: none; }
+    #print-preview-stage .bp-zoom-row { display: none; }
     body.redesign.print-mode #print-root {
         grid-area: sheet;
         display: grid;
@@ -375,12 +376,6 @@
     #print-preview-stage .print-toolbar-cancel { padding-inline: 5px; }
     #print-preview-stage .print-toolbar-btn svg:first-child { display: none; }
 }
-/* 縦が短いスマートフォンでは紙面を豆粒にせず、一つの縦スクロールで下の設定まで見せる。 */
-@media screen and (max-width:619px) and (max-height:730px) {
-    body.redesign.print-mode #print-preview-stage { grid-template-rows: auto minmax(218px,1fr) max-content auto auto; }
-    body.redesign.print-mode #print-overlay { overflow: visible; min-height: min-content; }
-    #print-preview-stage .print-settings-panel-head { position: static; }
-}
 @media screen and (min-width:620px) and (max-height:590px) {
     body.redesign.print-mode #print-preview-stage {
         --bp-pad: 10px;
@@ -402,4 +397,100 @@
     #print-preview-stage .print-settings-panel-head { position: static; }
     #print-preview-stage .print-toolbar-btn { min-height: 40px; }
     #print-preview-stage .print-toolbar-head { padding: 8px 12px; }
+}
+
+
+/* スマホでは紙を画面幅に合わせ、設定や注意は同じ縦スクロールの先に置く。
+ * JSの compact と同じ条件。用紙そのものは印刷メディアで従来どおり。 */
+@media screen and (max-width:619px),
+       screen and (max-width:950px) and (max-height:590px) and (orientation:landscape) {
+    body.redesign.print-mode #print-preview-stage {
+        --bp-pad: 4px;
+        --bp-safe-bottom: env(safe-area-inset-bottom, 0px);
+        --bp-safe-left: env(safe-area-inset-left, 0px);
+        --bp-safe-right: env(safe-area-inset-right, 0px);
+        grid-template-columns: minmax(0,1fr);
+        grid-template-rows: auto max-content max-content auto auto;
+        grid-template-areas: "head" "sheet" "tools" "advice" "footer";
+        align-content: start;
+        padding: 8px max(8px,var(--bp-safe-right)) 0 max(8px,var(--bp-safe-left));
+        scroll-padding-block-end: calc(72px + var(--bp-safe-bottom));
+        overflow-x: hidden;
+        gap: 0;
+    }
+    #print-preview-stage::before { grid-area: 1 / 1 / 3 / 2; }
+    #print-preview-stage::after { grid-area: tools; margin: 8px 0 0; }
+    #print-preview-stage .print-toolbar-head { padding: 10px 12px 6px; }
+    #print-preview-stage .bp-zoom-row { display: contents; }
+    #print-preview-stage #bp-zoom-toggle { margin-left: auto; }
+    #print-preview-stage .print-toolbar-cancel {
+        width: 44px;
+        min-height: 44px;
+        margin-left: 0;
+        padding: 0;
+    }
+    #print-preview-stage .print-toolbar-cancel svg { display: block; }
+    #print-preview-stage .bp-back-label { display: none; }
+    #bp-zoom-toggle {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-height: 44px;
+        padding: 6px 12px;
+        color: var(--b-ink);
+        border: 1px solid var(--b-rule);
+        border-radius: 9px;
+        background: white;
+        font-size: .84rem;
+    }
+    #bp-zoom-toggle[aria-pressed="true"] {
+        background: var(--b-soft);
+        color: var(--b-blue);
+        border-color: var(--b-blue);
+    }
+    body.redesign.print-mode #print-root {
+        display: block;
+        /* 中央揃えのままだと、拡大した左端が負の位置に出てスクロールで届かない。 */
+        place-items: normal;
+        height: var(--bp-fit-height, 200px);
+        min-height: 0;
+        overflow: clip;
+    }
+    body.redesign.print-mode #print-root.bp-zoomed { overflow: auto; }
+    body.redesign.print-mode #print-root .print-page-shell {
+        display: block;
+        width: var(--bp-paper-width, 0px) !important;
+        height: var(--bp-paper-height, 0px) !important;
+        padding: var(--bp-paper-inset, 0px);
+        margin: 0;
+        overflow: clip;
+    }
+    #print-root .print-page {
+        position: absolute;
+        top: var(--bp-paper-inset, 0px);
+        left: var(--bp-paper-inset, 0px);
+    }
+    body.redesign.print-mode #print-overlay {
+        grid-template-columns: minmax(0,1fr);
+        margin: 10px 2px 2px;
+        padding: 12px;
+        overflow: visible;
+    }
+    #print-preview-stage .print-toolbar-controls { grid-template-columns: repeat(2,minmax(0,1fr)); }
+    #print-preview-stage .print-toolbar-btn { min-height: 44px; }
+    #print-preview-stage .print-settings-grid, .bp-gap-list { grid-template-columns: minmax(0,1fr); }
+    #print-preview-stage .print-settings-panel-head { position: static; }
+    body.print-mode #print-preview-stage :is(.print-settings-grid,.bp-gap-list) :focus { scroll-margin-block-start: 8px; }
+    #print-preview-stage .bp-footer {
+        position: sticky;
+        z-index: 3;
+        bottom: 0;
+        grid-template-columns: 1fr min(55%,322px);
+        background: var(--b-bg);
+        border-top: var(--bp-card);
+        margin: 6px 0 0;
+        padding: 6px 4px calc(10px + var(--bp-safe-bottom));
+    }
+    #print-preview-stage .bp-lower-cancel { display: none; }
+    #print-preview-stage .print-toolbar-print { min-height: 44px; }
 }

@@ -18,6 +18,8 @@
     const styleButton = byId('btn-print-settings-toggle');
     const notice = byId('print-advice');
     const mode = () => document.body.classList.contains('print-mode');
+    // 画面の向きだけでなく、横持ちのスマホに相当する高さも判定する。CSSと同じ条件。
+    const compact = window.matchMedia('(max-width: 619px), (max-width: 950px) and (max-height: 590px) and (orientation: landscape)');
     const icon = (name, size = 18) =>
         `<svg aria-hidden="true" focusable="false" class="b-icon" width="${size}" height="${size}" viewBox="0 0 24 24"><use href="#symbol-${name}"/></svg>`;
     const action = (name, label, value = '') =>
@@ -50,7 +52,15 @@
     title.setAttribute('aria-level', '1');
     const state = document.createElement('span');
     state.className = 'bp-state';
-    head.append(state, cancel);
+    const zoomRow = document.createElement('div');
+    zoomRow.className = 'bp-zoom-row';
+    const zoom = document.createElement('button');
+    zoom.type = 'button';
+    zoom.id = 'bp-zoom-toggle';
+    zoom.className = 'btn btn-outline';
+    zoom.setAttribute('aria-controls', root.id);
+    zoomRow.append(zoom);
+    head.append(state, zoomRow, cancel);
     footer.classList.add('bp-footer');
     print.innerHTML = icon('Printer', 22) + '印刷・PDF';
     const lowerCancel = document.createElement('button');
@@ -109,6 +119,53 @@
     stage.insertBefore(notice, footer);
     let opening = false;
     let lastTrigger = null;
+    let zoomed = false;
+    function setZoom(next) {
+        zoomed = next;
+        zoom.setAttribute('aria-pressed', String(next));
+        zoom.innerHTML = next ? icon('ZoomOut', 18) + '全体表示' : icon('ZoomIn', 18) + '拡大';
+        root.classList.toggle('bp-zoomed', next);
+        if (next) {
+            root.tabIndex = 0;
+            root.setAttribute('role', 'region');
+            root.setAttribute('aria-label', '座席表を拡大表示中。上下左右にスクロールできます');
+        } else {
+            root.scrollTo(0, 0);
+            root.removeAttribute('tabindex');
+            root.removeAttribute('role');
+            root.removeAttribute('aria-label');
+        }
+    }
+    setZoom(false);
+    zoom.addEventListener('click', () => {
+        const next = !zoomed;
+        setZoom(next);
+        applyPrintScreenScale();
+        revealPaper();
+    });
+    function revealPaper() {
+        const area = stage.getBoundingClientRect();
+        const paper = root.getBoundingClientRect();
+        const low = footer.getBoundingClientRect().top - Math.min(160, paper.height);
+        if (paper.top < area.top) stage.scrollTop += paper.top - area.top;
+        else if (paper.top > low) stage.scrollTop += paper.top - Math.max(area.top, low);
+    }
+    function focusOption(target, openingPanel) {
+        target.focus({preventScroll: true});
+        if (!openingPanel) {
+            target.scrollIntoView({block: 'nearest'});
+        } else if (compact.matches) {
+            // 試しに間隔・書式を開いた直後、紙面を飛ばさず最初の設定を見せる。
+            const first = target === gapClose ? gapList.querySelector('button') : byId('ps-print-id');
+            const action = (first ?? target).getBoundingClientRect();
+            const paper = root.getBoundingClientRect();
+            const stageTop = stage.getBoundingClientRect().top;
+            const needed = action.bottom + 10 - footer.getBoundingClientRect().top;
+            const showPaper = Math.min(0, paper.top - stageTop);
+            const maxShift = paper.bottom - stageTop - Math.min(paper.height, 176);
+            stage.scrollTop += Math.min(Math.max(needed, showPaper), maxShift);
+        }
+    }
 
     // 紙面上の楔はそのまま使える。縮小時にも押しやすい同じ操作を右／下にも用意。
     function buildGapList() {
@@ -160,8 +217,7 @@
             syncGapList();
         }
         showOptions();
-        (open ? gapClose : gapButton).focus({preventScroll: true});
-        if (!open) gapButton.scrollIntoView({block: 'nearest'});
+        focusOption(open ? gapClose : gapButton, open);
         applyPrintScreenScale();
     }
     gapButton.addEventListener('click', () => setGapPanel(true));
@@ -181,8 +237,7 @@
         nativeSettings(open);
         showOptions();
         if (opening) return;
-        (open ? styleClose : styleButton).focus({preventScroll: true});
-        if (!open) styleButton.scrollIntoView({block: 'nearest'});
+        focusOption(open ? styleClose : styleButton, open);
     };
     stage.addEventListener('keydown', e => {
         if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || document.querySelector('dialog[open]')) return;
@@ -215,7 +270,10 @@
     renderPrintLayout = function (focusGap = null) {
         // 一覧操作のあと、紙面側の小さな楔へフォーカスを飛ばさない。
         render(gapList.contains(document.activeElement) ? null : focusGap);
-        if (mode()) updateChrome();
+        if (mode()) {
+            updateChrome();
+            if (compact.matches) applyPrintScreenScale();
+        }
     };
     const toggle = togglePrintMode;
     togglePrintMode = function () {
@@ -223,6 +281,7 @@
         const trigger = document.activeElement;
         const backLabel = byId('tab-students').classList.contains('active') ? '名簿に戻る' : '座席表に戻る';
         if (opening) {
+            setZoom(false);
             gaps.hidden = true;
             root.classList.remove('bp-gap-mode');
             gapButton.setAttribute('aria-expanded', 'false');
@@ -231,11 +290,14 @@
             toggle();
             if (opening && mode()) {
                 lastTrigger = trigger?.closest('button');
-                lowerCancel.innerHTML = cancel.innerHTML = icon('ArrowLeft', 16) + backLabel;
+                lowerCancel.innerHTML = icon('ArrowLeft', 16) + backLabel;
+                cancel.innerHTML = icon('ArrowLeft', 16) + `<span class="bp-back-label">${backLabel}</span>`;
                 cancel.setAttribute('aria-label', backLabel);
+                cancel.title = backLabel;
                 title.focus({preventScroll:true});
                 stage.scrollTop = 0;
             } else if (!opening && !mode()) {
+                setZoom(false);
                 closePrintColorPalette();
                 if (lastTrigger?.getClientRects().length) lastTrigger.focus();
                 lastTrigger = null;
@@ -248,18 +310,33 @@
     // 寸法は紙面の実寸ではなく、余白10mmを含めたプレビューの縮尺だけを調整。
     // ネイティブ印刷時は共通の同期フィットに任せる。
     updatePrintPreviewChromeLayout = function () {
-        if (mode()) requestAnimationFrame(() => applyPrintScreenScale());
+        if (!mode()) return;
+        if (compact.matches) applyPrintScreenScale();
+        else requestAnimationFrame(() => applyPrintScreenScale());
     };
     applyPrintScreenScale = function () {
         if (!mode() || document.body.matches('.print-preparing, .print-sheet-ready')) return;
         const page = root.querySelector('.print-page');
         const shell = root.querySelector('.print-page-shell');
-        if (!page || !shell || !root.clientWidth || !root.clientHeight) return;
+        if (!page || !shell || !root.clientWidth) return;
         const margin = 10 * 96 / 25.4;
-        const reserve = gaps.hidden ? (root.clientWidth >= 920 && root.clientHeight >= 640 ? 30 : 10) : 34;
-        const scale = Math.max(0.01, Math.min(1,
-            (root.clientWidth - reserve * 2) / (page.offsetWidth + 2 * margin),
-            (root.clientHeight - reserve * 2) / (page.offsetHeight + 2 * margin)));
+        let scale;
+        if (compact.matches) {
+            // 枠のサイズは用紙幅だけで決定。用紙の向きや表示倍率を変えずに下の設定を展開できる。
+            const reserve = 24; // 紙の周囲に間隔調整の楔（24px）を置くための余地
+            const fit = Math.max(0.01, Math.min(1, (root.offsetWidth - 2 * reserve - 1) / (page.offsetWidth + 2 * margin)));
+            scale = fit * (zoomed ? 2 : 1);
+            root.style.setProperty('--bp-fit-height', Math.ceil((page.offsetHeight + 2 * margin) * fit + 2 * reserve) + 'px');
+            root.style.setProperty('--bp-paper-inset', (margin * scale + reserve) + 'px');
+            root.style.setProperty('--bp-paper-width', page.offsetWidth * scale + 'px');
+            root.style.setProperty('--bp-paper-height', page.offsetHeight * scale + 'px');
+        } else {
+            if (zoomed) setZoom(false);
+            const reserve = gaps.hidden ? (root.clientWidth >= 920 && root.clientHeight >= 640 ? 30 : 10) : 34;
+            scale = Math.max(0.01, Math.min(1,
+                (root.clientWidth - reserve * 2) / (page.offsetWidth + 2 * margin),
+                (root.clientHeight - reserve * 2) / (page.offsetHeight + 2 * margin)));
+        }
         printScreenScale = scale;
         page.style.transformOrigin = 'top left';
         page.style.transform = `scale(${scale})`;
@@ -268,6 +345,7 @@
         positionPrintGapControls();
     };
     new ResizeObserver(() => applyPrintScreenScale()).observe(root);
+    compact.addEventListener('change', updatePrintPreviewChromeLayout);
     // 全面操作ボタンの位置が変わらないため、入口のダブルクリックや長押しでは印刷しない。
     print.addEventListener('click', e => {
         if (e.detail > 1) { e.preventDefault(); e.stopImmediatePropagation(); }
