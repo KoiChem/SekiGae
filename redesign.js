@@ -582,23 +582,34 @@
     // A second click at the fixed primary position must never confirm/print a
     // state created by the first. Held keys also must not trigger a new action.
     let pointerAction = null;
+    let touchStart = null;
+    document.addEventListener('pointerdown', e => {
+        // Safari may move a synthesized click to the nearest button. For
+        // duplicate taps, compare the points the user actually touched.
+        touchStart = e.pointerType === 'touch' && e.isPrimary
+            ? {x:e.clientX, y:e.clientY, time:performance.now()} : null;
+    },true);
+    document.addEventListener('pointercancel', () => { touchStart = null; },true);
     document.addEventListener('click', e => {
+        const now = performance.now();
+        const {x, y} = touchStart && now - touchStart.time < 520
+            ? touchStart : {x:e.clientX, y:e.clientY};
+        touchStart = null;
         if (!e.detail) return;
         const button = e.target.closest('.b-foot button, #arrange-methods button, .print-toolbar-print');
         // A short phone can scroll a seat under the tap when Commit reveals the result.
         const revealedSeat = pointerAction?.target.id === 'btn-commit' && e.target.closest('#seat-grid .seat');
         if (!button && !revealedSeat) return;
-        const now = performance.now();
         // A fast shuffle can finish before the second tap of a double click.
         const sameButton = button === pointerAction?.target;
         const guardMs = !sameButton ? 520 : button.id === 'btn-shuffle' ? 300 : 0;
         if (pointerAction && now - pointerAction.time < guardMs &&
-            Math.hypot(e.clientX-pointerAction.x, e.clientY-pointerAction.y) < 9) {
+            Math.hypot(x-pointerAction.x, y-pointerAction.y) < 9) {
             e.preventDefault();
             e.stopImmediatePropagation();
             return;
         }
-        if (button) pointerAction = {target:button, time:now, x:e.clientX, y:e.clientY};
+        if (button) pointerAction = {target:button, time:now, x, y};
     },true);
     document.addEventListener('keydown', e => {
         if (e.isComposing) return;
