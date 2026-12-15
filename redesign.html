@@ -6,7 +6,7 @@
 <title>SekiGae｜席替え・新デザイン</title>
 <link rel="stylesheet" href="styles.css?v=20261215-rules-flow">
 <link rel="stylesheet" href="redesign-storage.css?v=20261215-b1">
-<link rel="stylesheet" href="redesign.css?v=20261215-arrange1">
+<link rel="stylesheet" href="redesign.css?v=20261215-settings1">
 <link rel="stylesheet" href="redesign-print.css?v=20261215-b3">
 <style id="print-page-orientation-style" media="print">
 @page { size: A4 landscape; margin: 10mm; }
@@ -699,6 +699,7 @@
         <button type="button" class="btn btn-outline" id="btn-main-view-toggle" onclick="toggleView()">教員視点</button>
         <button type="button" class="btn btn-outline" id="btn-board-zoom" aria-controls="seat-grid" aria-pressed="false" onclick="toggleBoardZoom()">拡大</button>
         <button type="button" id="btn-open-layout" aria-controls="layout-tools" aria-expanded="false"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-TextCursorInput"/></svg>表示・書式</button>
+        <button type="button" id="btn-end-inactive" aria-label="空席設定を終了" onclick="toggleInactiveSeatEdit()" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Check"/></svg>設定を終了</button>
         <button type="button" id="btn-open-history" aria-controls="history-tools" aria-expanded="false" aria-label="履歴・Excel" title="履歴・Excel"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-History"/></svg><span>履歴</span></button>
       </div>
     </div>
@@ -746,22 +747,25 @@
             <button type="button" class="action-preview-button is-action-hidden" id="btn-show-log" onclick="showLogModal()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-FileText"/></svg>詳細ログ</button>
             <button type="button" class="action-preview-button is-action-hidden" id="btn-undo-manual-swap" onclick="undoLastManualSwap()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Undo2"/></svg>変更を戻す</button>
           </div>
-          <button type="button" class="b-choice" id="btn-trial-print" onclick="togglePrintMode()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Printer"/></svg>候補の印刷プレビュー<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
-          <button type="button" class="b-choice" id="btn-show-setup" aria-expanded="false" aria-controls="main-status-controls"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Settings2"/></svg>座席数・配置条件など<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+          <button type="button" class="b-choice" id="btn-trial-print" aria-label="候補の印刷プレビュー" onclick="togglePrintMode()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Printer"/></svg>印刷プレビュー<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
         </div>
-        <div id="settings-status-slot">
-        <div id="main-status-controls" class="b-choices">
-          <h2>座席数</h2>
-          <div class="b-sizing">
-            <button type="button" class="btn btn-outline" id="btn-seat-size" onclick="openSeatSizeModal()">座席数 6×7</button>
-            <button type="button" id="btn-size-rows" onclick="openSeatSizeModal()">縦 7行</button>
+        <div class="b-board-settings">
+          <div class="b-settings-row">
+            <button type="button" id="btn-show-setup" aria-expanded="false" aria-controls="main-status-controls"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Settings2"/></svg>座席の設定<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+            <button type="button" id="btn-settings-layout" aria-controls="layout-tools" aria-expanded="false"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-TextCursorInput"/></svg>表示・書式</button>
           </div>
-          <button type="button" class="b-choice" id="btn-edit-inactive" aria-pressed="false" aria-controls="seat-grid" onclick="toggleInactiveSeatEdit()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-SquareDashed"/></svg>空席設定<small id="inactive-count"></small><svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
-          <button type="button" class="b-choice" id="btn-board-rules"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ListFilter"/></svg>配置条件<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
-          <hr>
-          <button type="button" class="b-choice" onclick="resetPlacement()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-RotateCcw"/></svg>配置をクリア</button>
+          <div id="settings-status-slot">
+            <div id="main-status-controls" role="group" aria-labelledby="btn-show-setup">
+              <div class="b-sizing">
+                <button type="button" class="btn btn-outline" id="btn-seat-size" onclick="openSeatSizeModal()">座席数 6×7</button>
+                <button type="button" id="btn-size-rows" onclick="openSeatSizeModal()">縦 7行</button>
+              </div>
+              <button type="button" class="b-choice" id="btn-edit-inactive" aria-pressed="false" aria-controls="seat-grid" onclick="toggleInactiveSeatEdit()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-SquareDashed"/></svg><span>空席設定</span><small id="inactive-count"></small></button>
+              <button type="button" class="b-choice" id="btn-board-rules"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ListFilter"/></svg>配置条件<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+              <button type="button" class="b-choice" onclick="resetPlacement()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-RotateCcw"/></svg>配置をクリア</button>
+            </div>
+          </div>
         </div>
-      </div>
       </div></div>
       <section id="history-tools" class="b-choices" hidden>
         <div class="b-between"><h2>履歴・Excel</h2><button type="button" class="b-icon-only b-close" aria-label="履歴・Excelを閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
@@ -786,7 +790,7 @@
             </div>
       </section>
       <section id="layout-tools" class="b-choices" hidden>
-        <div class="b-between"><h2>色と書式</h2><button type="button" class="b-icon-only b-close" aria-label="色と書式を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
+        <div class="b-between"><h2>表示・書式</h2><button type="button" class="b-icon-only b-close" aria-label="表示・書式を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
             <div id="color-palette-group" class="main-color-controls">
                 <h3>色設定</h3>
                 <div class="main-color-token-list" role="group" aria-label="色1から色6">
@@ -859,7 +863,7 @@
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
 <script src="redesign-storage.js?v=20261215-b1"></script>
-<script src="redesign.js?v=20261215-arrange2"></script>
+<script src="redesign.js?v=20261215-settings1"></script>
 <script src="redesign-print.js?v=20261215-b3"></script>
 <script src="redesign-shuffle-score.js?v=20261215-sh1"></script>
 <script src="redesign-shuffle-sampling.js?v=20261215-sh1"></script>

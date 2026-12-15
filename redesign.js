@@ -142,7 +142,6 @@
                 return;
             }
             openPanel();
-            moreSetup = Boolean((previewAssignment || seatAssignment).some(Boolean));
         }
         const result = nativeSwitch(tabId, event, options);
         syncNav();
@@ -151,7 +150,6 @@
     const originalLoad = loadCurrentClassData;
     loadCurrentClassData = function(...args) {
         const result = originalLoad(...args);
-        moreSetup = false;
         openPanel();
         const hasTable = Boolean(getRosterTableBody().rows.length);
         students.dataset.view = hasTable ? 'edit' : 'paste';
@@ -434,10 +432,17 @@
         }
     };
 
+    // These are workspace choices only. Never add them to a class backup.
+    const phone = matchMedia('(max-width:760px)');
+    const setupByClass = new Map();
+    const rail = byId('settings-bottom');
     let panel = '';
-    let moreSetup = false;
-    function openPanel(kind = '', focus = false) {
-        const prev = panel;
+    let panelReturn = null;
+    function openPanel(kind = '', focus = false, trigger = null) {
+        if (kind && body.classList.contains('editing-inactive-seats')) return;
+        if (kind) {
+            panelReturn = { trigger, board:main.scrollTop, rail:panelReturn?.rail ?? rail.scrollTop };
+        }
         panel = kind;
         closeColorPalette();
         byId('main-action-controls').hidden = Boolean(kind);
@@ -445,16 +450,30 @@
             expanded('btn-open-' + key, key === kind);
             byId(key + '-tools').hidden = key !== kind;
         }
+        expanded('btn-settings-layout', kind === 'layout');
         main.dataset.panel = kind;
-        const scroller = byId('settings-bottom');
-        scroller.scrollTop = 0;
+        rail.scrollTop = 0;
         if (kind === 'history') updateCopySource();
-        if (focus) {
-            if (kind) {
-                const head = byId(kind + '-tools').querySelector('.b-close');
-                head.focus({preventScroll:true});
-                head.scrollIntoView({block:'nearest'});
-            } else if (prev) byId('btn-open-' + prev).focus();
+        if (kind) {
+            const head = byId(kind + '-tools').querySelector('.b-close');
+            head.focus({preventScroll:true});
+            // On phones the rail is below the board. Reveal fields, not just the X.
+            if (phone.matches) {
+                // scrollIntoView(start) can also scroll the outer document,
+                // taking the fixed-height app header out of the viewport.
+                main.scrollTop += head.parentElement.getBoundingClientRect().top - main.getBoundingClientRect().top - 8;
+            } else head.parentElement.scrollIntoView({block:'nearest'});
+        } else {
+            if (focus && panelReturn) {
+                main.scrollTop = panelReturn.board;
+                rail.scrollTop = panelReturn.rail;
+                const origin = panelReturn.trigger;
+                // The phone shortcut may no longer exist after rotating.
+                const target = origin.getClientRects().length ? origin : byId('btn-settings-layout');
+                target.focus({preventScroll:true});
+                target.scrollIntoView({block:'nearest',inline:'nearest'});
+            }
+            panelReturn = null;
         }
     }
     main.addEventListener('arrangement-created', () => {
@@ -468,23 +487,40 @@
     }
     byId('history-select').addEventListener('change', updateCopySource);
     for (const key of ['layout','history']) {
-        byId('btn-open-' + key).onclick = () => openPanel(panel === key ? '' : key, true);
+        for (const button of all('button[aria-controls="' + key + '-tools"]')) {
+            button.onclick = () => openPanel(panel === key ? '' : key, true, button);
+        }
         byId(key + '-tools').querySelector('.b-close').onclick = () => openPanel('', true);
     }
     function updateSetup() {
-        const canCollapse = main.dataset.board !== 'setup';
         const editing = body.classList.contains('editing-inactive-seats');
-        const visible = !canCollapse || moreSetup || editing;
+        const autoOpen = !phone.matches || main.dataset.board === 'setup';
+        const visible = editing || (setupByClass.get(appData.currentClassId) ?? autoOpen);
         byId('settings-status-slot').hidden = !visible;
-        byId('btn-show-setup').hidden = !canCollapse;
         expanded('btn-show-setup', visible);
-        byId('btn-show-setup').disabled = editing;
+        for (const id of ['btn-show-setup','btn-open-layout','btn-settings-layout','btn-open-history']) {
+            byId(id).disabled = editing;
+        }
+        byId('btn-open-layout').hidden = !phone.matches || editing;
+        const end = byId('btn-end-inactive');
+        if (document.activeElement === end && !editing && phone.matches) {
+            byId('btn-open-layout').focus({preventScroll:true});
+        }
+        end.hidden = !phone.matches || !editing;
     }
+    phone.addEventListener('change', updateSetup);
     byId('btn-show-setup').onclick = () => {
-        moreSetup = !moreSetup;
+        const opening = byId('settings-status-slot').hidden;
+        setupByClass.set(appData.currentClassId, opening);
         updateSetup();
-        if (moreSetup) byId('btn-seat-size').focus();
+        if (opening) byId('settings-status-slot').scrollIntoView({block:'nearest'});
     };
+    byId('btn-edit-inactive').addEventListener('click', () => {
+        if (phone.matches && body.classList.contains('editing-inactive-seats')) {
+            main.scrollTop = 0;
+            byId('btn-end-inactive').focus({preventScroll:true});
+        }
+    });
     function updateBoard() {
         const count = currentStudents.length;
         const seats = TOTAL_SEATS - inactiveSeats.size;
@@ -497,12 +533,11 @@
         const previewing = Boolean(previewAssignment);
         const state = previewing ? 'draft' : placed ? 'confirmed' : 'setup';
         if (state !== main.dataset.board) {
-            moreSetup = false;
             main.dataset.board = state;
             byId('settings-bottom').scrollTop = 0;
             // On phones, restoring from the pager or committing below the board
             // should reveal the result, not leave the class scrolled out of view.
-            if (matchMedia('(max-width:760px)').matches && (state === 'confirmed' || pendingHistoryShuffleMeta)) {
+            if (phone.matches && (state === 'confirmed' || pendingHistoryShuffleMeta)) {
                 main.scrollTop = 0;
             }
         }
@@ -522,13 +557,13 @@
 
         const secondary = state !== 'setup';
         const oldCandidates = shuffleCandidates.length > 0;
-        byId('candidate-panel').hidden = !secondary && !oldCandidates;
+        byId('candidate-panel').hidden = !previewing && !oldCandidates && !one('#candidate-panel .b-equal button:not(.is-action-hidden)');
         one('.b-pager').hidden = !oldCandidates;
         const blocked = Boolean(problem);
         for (const button of byId('arrange-methods').querySelectorAll('button')) button.disabled = blocked;
         byId('btn-shuffle').classList.toggle('b-primary', !secondary && !blocked);
         byId('board-foot').hidden = !secondary && !blocked;
-        let heading = oldCandidates ? '最近の候補' : '座席の設定';
+        let heading = oldCandidates ? '最近の候補' : '現在の配置';
         if (previewing) {
             if (pendingHistoryShuffleMeta) heading = pendingHistoryShuffleMeta.isCheckerboard ? '市松の候補' : 'シャッフル候補';
             else heading = previewAssignment === sortPreview ? '番号順の候補' : '変更中の配置';
@@ -581,6 +616,9 @@
 
     // A second click at the fixed primary position must never confirm/print a
     // state created by the first. Held keys also must not trigger a new action.
+    // Landing on a different control after a panel slides away or a phone
+    // scrolls back to the board is the same hazard as confirming on a double tap.
+    const movingTools = '#btn-end-inactive,#btn-edit-inactive,#btn-show-setup,#btn-open-layout,#btn-settings-layout,#btn-open-history,#settings-bottom .b-close';
     let pointerAction = null;
     let touchStart = null;
     document.addEventListener('pointerdown', e => {
@@ -596,10 +634,11 @@
             ? touchStart : {x:e.clientX, y:e.clientY};
         touchStart = null;
         if (!e.detail) return;
-        const button = e.target.closest('.b-foot button, #arrange-methods button, .print-toolbar-print');
+        const tool = e.target.closest(movingTools);
+        const button = tool || e.target.closest('.b-foot button, #arrange-methods button, .print-toolbar-print');
         // A short phone can scroll a seat under the tap when Commit reveals the result.
         const revealedSeat = pointerAction?.target.id === 'btn-commit' && e.target.closest('#seat-grid .seat');
-        if (!button && !revealedSeat) return;
+        if (!button && !revealedSeat && !pointerAction?.tool) return;
         // A fast shuffle can finish before the second tap of a double click.
         const sameButton = button === pointerAction?.target;
         const guardMs = !sameButton ? 520 : button.id === 'btn-shuffle' ? 300 : 0;
@@ -609,7 +648,7 @@
             e.stopImmediatePropagation();
             return;
         }
-        if (button) pointerAction = {target:button, time:now, x, y};
+        if (button) pointerAction = {target:button, time:now, x, y, tool:Boolean(tool)};
     },true);
     document.addEventListener('keydown', e => {
         if (e.isComposing) return;
@@ -619,12 +658,21 @@
             return;
         }
         if (e.key !== 'Escape' || e.defaultPrevented || isPrinting() || one('dialog[open]') ||
-            one('.modal-overlay[style*="flex"]') || activeColorPaletteTarget || exceptionMode) return;
-        if (one('.b-popover:not([hidden])')) {
+            one('.modal-overlay[style*="flex"]') || exceptionMode) return;
+        // The board also listens for Escape. Close only the innermost surface.
+        if (activeColorPaletteTarget) {
+            // Let the palette consume its own one-shot key listener. Handle
+            // Escape here as well if focus has left it or Tab consumed it.
+            e.preventDefault();
+            if (manualMoveEscListener) e.stopPropagation();
+            closeColorPalette(true);
+        } else if (one('.b-popover:not([hidden])')) {
+            e.stopPropagation();
             e.preventDefault();
             toggleMenu('',true);
         } else if (panel) {
             e.preventDefault();
+            e.stopPropagation();
             openPanel('',true);
         }
     }, true);
