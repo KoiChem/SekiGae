@@ -75,7 +75,11 @@ print(json.dumps([len(pages), round(float(box.width)), round(float(box.height)),
         assert.equal(await page.locator('#print-seat-grid [data-row-key=kana]').count(), 0);
         await page.locator('#ps-print-kana').check();
         assert.equal(await page.locator('#print-seat-grid [data-row-key=kana]').count(), 40);
+        await page.locator('#ps-color-swatch-3').press('Enter');
+        await page.locator('#ps-color-palette .color-palette-chip').nth(5).press('Enter');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'ps-color-swatch-3');
         await esc();
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-print-settings-toggle');
         await go('#bp-gap-toggle');
         const gap = page.locator('.print-gap-button').first();
         await gap.press('Enter');

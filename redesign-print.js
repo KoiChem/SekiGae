@@ -167,6 +167,11 @@
     gapButton.addEventListener('click', () => setGapPanel(true));
     gapClose.addEventListener('click', () => setGapPanel(false));
     styleClose.addEventListener('click', () => togglePrintSettingsPanel(false));
+    // 色を確定するとチップがDOMから消える。次のEscは印刷全体でなく書式だけを閉じる。
+    const closePalette = closePrintColorPalette;
+    closePrintColorPalette = function (returnFocus = false) {
+        closePalette(returnFocus || document.activeElement?.matches('#ps-color-palette .color-palette-chip'));
+    };
     const nativeSettings = togglePrintSettingsPanel;
     togglePrintSettingsPanel = function (forceOpen) {
         // 通常版は入場時に設定へフォーカスする。B案は紙面を先に見せる。
