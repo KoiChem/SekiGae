@@ -1,0 +1,12 @@
+/* 読み込み失敗時にも通常版の保存先では動かさない。 */
+body[inert] > *:not(#redesign-storage-error) { visibility: hidden !important; }
+body[inert]::before {
+    content: '新画面を起動しています。開かない場合はブラウザの保存設定を確認し、ページを再読み込みしてください。';
+    display: block; margin: 3rem auto; padding: 1rem; max-width: 34rem; color: #173456;
+}
+#redesign-storage-conflict {
+    flex: none; color: #812611; background: #fff2e9; border-block: 1px solid #bb5937;
+    padding: .55rem 1rem; font-size: .95rem; font-weight: 600; margin: 0;
+}
+#redesign-copy-start[hidden], #redesign-storage-button[hidden] { display: none !important; }
+@media print { #redesign-storage-conflict { display: none !important; } }
