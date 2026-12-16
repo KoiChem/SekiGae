@@ -18,7 +18,7 @@ const {chromium} = require('playwright');
         const dimensions = () => p.evaluate(() => [NUM_COLS,NUM_ROWS,document.querySelectorAll('#seat-grid .seat').length]);
         const options = selector => p.locator(selector+' option').evaluateAll(nodes => nodes.map(o => Number(o.value)));
         const resize = async (cols,rows) => {
-            await p.locator('#btn-size-rows').click();
+            await p.locator('#btn-seat-size').click();
             await p.selectOption('#seat-size-cols', String(cols));
             await p.selectOption('#seat-size-rows', String(rows));
             await p.click('#seat-size-apply');

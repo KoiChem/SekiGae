@@ -6,8 +6,8 @@
 <title>SekiGae｜席替え・新デザイン</title>
 <link rel="stylesheet" href="styles.css?v=20261215-rules-flow">
 <link rel="stylesheet" href="redesign-storage.css?v=20261215-b1">
-<link rel="stylesheet" href="redesign.css?v=20261216-grid1">
-<link rel="stylesheet" href="redesign-print.css?v=20261215-b3">
+<link rel="stylesheet" href="redesign.css?v=20261216-controls1">
+<link rel="stylesheet" href="redesign-print.css?v=20261216-controls1">
 <style id="print-page-orientation-style" media="print">
 @page { size: A4 landscape; margin: 10mm; }
 </style>
@@ -399,9 +399,24 @@
 </svg>
 <header class="tab-header no-print">
   <div class="b-id">
-    <div class="b-brand"><svg aria-hidden="true" width="31" height="30" viewBox="0 0 31 30"><path d="M1 4Q1 1 4 1H10Q13 1 13 4V8Q13 11 10 11H4Q1 11 1 8ZM17 4Q17 1 20 1H26Q29 1 29 4V8Q29 11 26 11H20Q17 11 17 8ZM1 19Q1 16 4 16H10Q13 16 13 19V23Q13 26 10 26H4Q1 26 1 23Z"/><path d="M19 18Q19 15 22 15H28Q31 15 31 18V22Q31 25 28 25H22Q19 25 19 22Z" transform="rotate(12 18 22)"/></svg>SekiGae</div>
-    <select id="class-select" onchange="switchClass('class-select')" aria-label="対象クラス"></select>
-    <select hidden id="class-select-students" onchange="switchClass('class-select-students')" aria-label="対象クラス"></select>
+    <div class="b-brand"><svg aria-hidden="true" width="31" height="30" viewBox="0 0 31 30"><path d="M1 4Q1 1 4 1H10Q13 1 13 4V8Q13 11 10 11H4Q1 11 1 8ZM17 4Q17 1 20 1H26Q29 1 29 4V8Q29 11 26 11H20Q17 11 17 8ZM1 19Q1 16 4 16H10Q13 16 13 19V23Q13 26 10 26H4Q1 26 1 23Z"/><path d="M19 18Q19 15 22 15H28Q31 15 31 18V22Q31 25 28 25H22Q19 25 19 22Z" transform="rotate(12 18 22)"/></svg><span>SekiGae</span></div>
+    <div class="b-class-pair">
+      <select id="class-select" onchange="switchClass('class-select')" aria-label="対象クラス"></select>
+      <select hidden id="class-select-students" onchange="switchClass('class-select-students')" aria-label="対象クラス"></select>
+      <button type="button" id="btn-class-tools" aria-label="クラス管理" aria-controls="class-tools" aria-expanded="false"><span>クラス</span>管理</button>
+      <section id="class-tools" class="b-popover" role="region" aria-label="クラス管理" hidden>
+        <div class="b-between"><h2>クラス管理</h2><button type="button" class="b-icon-only b-close" aria-label="クラス管理を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
+        <div class="flex-row class-name-fields">
+            <label for="class-name-input">クラス名</label>
+            <input type="text" id="class-name-input" placeholder="例: 1年A組">
+            <button class="btn btn-outline" onclick="saveClassName()">クラス名を保存</button>
+        </div>
+        <div class="flex-row class-actions">
+            <button class="btn btn-outline" onclick="createNewClass()">新規作成</button>
+            <button class="btn btn-outline" onclick="deleteCurrentClass()">クラス削除</button>
+        </div>
+      </section>
+    </div>
   </div>
   <nav aria-label="作業画面">
     <button type="button" class="tab-btn" aria-controls="tab-students" aria-pressed="false" onclick="switchTab('tab-students', event)"><svg aria-hidden="true" focusable="false" class="b-icon" width="20" height="20" viewBox="0 0 24 24"><use href="#symbol-UsersRound"/></svg>名簿</button>
@@ -411,7 +426,7 @@
   <div class="b-row b-global">
     <button type="button" id="btn-open-data" aria-label="データ" aria-expanded="false" aria-controls="data-tools"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Database"/></svg><span>データ</span></button>
     <a href="./guide.html" target="_blank" rel="noopener" aria-label="使い方（通常版）"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-CircleHelp"/></svg><span>使い方</span></a>
-    <button type="button" id="btn-open-other" class="b-icon-only" aria-label="クラス管理・画面の向き" title="クラス管理・画面の向き" aria-expanded="false" aria-controls="class-tools"><svg aria-hidden="true" focusable="false" class="b-icon" width="20" height="20" viewBox="0 0 24 24"><use href="#symbol-Ellipsis"/></svg></button>
+    <button type="button" id="btn-open-other" aria-label="画面の向き" title="画面の向き" aria-expanded="false" aria-controls="orientation-tools"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Monitor"/></svg><span>画面の向き</span></button>
   </div>
   <section id="data-tools" class="b-popover" role="region" aria-label="データ管理" hidden>
     <div class="b-between"><h2>データ管理</h2><button type="button" class="b-icon-only b-close" aria-label="データ管理を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
@@ -431,19 +446,9 @@
                 <button class="btn btn-danger history-reset-button history-delete-all-button" onclick="openDeleteAllDataFlow()">全データ削除</button>
             </div>
   </section>
-  <section id="class-tools" class="b-popover" role="region" aria-label="クラス管理" hidden>
-    <div class="b-between"><h2>クラス管理</h2><button type="button" class="b-icon-only b-close" aria-label="クラス管理を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
-                <div class="flex-row class-name-fields">
-                    <label for="class-name-input">クラス名</label>
-                    <input type="text" id="class-name-input" placeholder="例: 1年A組">
-                    <button class="btn btn-outline" onclick="saveClassName()">クラス名を保存</button>
-                </div>
-                <div class="flex-row class-actions">
-                    <button class="btn btn-outline" onclick="createNewClass()">新規作成</button>
-                    <button class="btn btn-outline" onclick="deleteCurrentClass()">クラス削除</button>
-                </div>
-    <hr>
-    <div class="b-between"><h2>画面の向き</h2>
+  <section id="orientation-tools" class="b-popover" role="region" aria-label="画面の向き" hidden>
+    <div class="b-between"><h2>画面の向き</h2><button type="button" class="b-icon-only b-close" aria-label="画面の向きを閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
+    <div class="b-row b-equal">
       <button type="button" class="btn btn-outline" id="btn-ui-layout-toggle" onclick="toggleUiLayoutMode()" aria-pressed="true">画面: 横</button>
       <button type="button" class="btn btn-outline" id="btn-auto-layout" aria-pressed="true">自動</button>
     </div>
@@ -757,8 +762,8 @@
           <div id="settings-status-slot">
             <div id="main-status-controls" role="group" aria-labelledby="btn-show-setup">
               <div class="b-sizing">
-                <button type="button" class="btn btn-outline" id="btn-seat-size" onclick="openSeatSizeModal()">座席数 6×7</button>
-                <button type="button" id="btn-size-rows" onclick="openSeatSizeModal()">縦 7行</button>
+                <button type="button" class="btn btn-outline" id="btn-seat-size" aria-haspopup="dialog" aria-controls="seat-size-dialog" onclick="openSeatSizeModal()">座席数 6×7</button>
+                <button type="button" id="btn-seat-gaps" aria-haspopup="dialog" aria-controls="seat-gap-dialog"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-SeparatorVertical"/></svg><span>座席の間隔</span><svg aria-hidden="true" focusable="false" class="b-icon" width="15" height="15" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
               </div>
               <button type="button" class="b-choice" id="btn-edit-inactive" aria-pressed="false" aria-controls="seat-grid" onclick="toggleInactiveSeatEdit()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-SquareDashed"/></svg><span>空席設定</span><small id="inactive-count"></small></button>
               <button type="button" class="b-choice" id="btn-board-rules"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ListFilter"/></svg>配置条件<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
@@ -849,6 +854,12 @@
   </aside>
 </main>
 
+<dialog id="seat-gap-dialog" class="app-dialog no-print" aria-labelledby="seat-gap-heading">
+  <div class="sg-head">
+    <h2 id="seat-gap-heading">座席の間隔</h2>
+    <button type="button" class="sg-close" aria-label="座席の間隔を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="20" height="20" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button>
+  </div>
+</dialog>
 <dialog id="app-dialog" class="app-dialog" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-message">
     <h2 id="app-dialog-title">確認</h2><p id="app-dialog-message"></p>
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" id="app-dialog-cancel">キャンセル</button><button type="button" class="btn" id="app-dialog-ok">OK</button></div>
@@ -863,8 +874,8 @@
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
 <script src="redesign-storage.js?v=20261215-b1"></script>
-<script src="redesign.js?v=20261216-grid1"></script>
-<script src="redesign-print.js?v=20261215-b3"></script>
+<script src="redesign.js?v=20261216-controls1"></script>
+<script src="redesign-print.js?v=20261216-controls1"></script>
 <script src="redesign-shuffle-score.js?v=20261216-grid1"></script>
 <script src="redesign-shuffle-sampling.js?v=20261215-sh1"></script>
 <script src="redesign-shuffle.js?v=20261215-sh1"></script>

@@ -28,7 +28,7 @@ async function check(browser, width, height) {
         const [a,b] = await Promise.all([fold.boundingBox(),sheet.boundingBox()]);
         assert.ok(Math.abs(a.y-b.y) < 1 && b.x-a.x-a.width >= 7.99 && a.height >= 44 && b.height >= 44);
         if (open) {
-            const controls = ['btn-seat-size','btn-size-rows','btn-edit-inactive','btn-board-rules'];
+            const controls = ['btn-seat-size','btn-seat-gaps','btn-edit-inactive','btn-board-rules'];
             const [x,y,i,r] = await Promise.all(controls.map(id => btn(id).boundingBox()));
             assert.ok(x.y === y.y && i.y === r.y && i.y-x.y-x.height >= 7.99 && y.x-x.x-x.width >= 7.99);
         }

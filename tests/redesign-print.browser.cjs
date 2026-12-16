@@ -84,7 +84,7 @@ print(json.dumps([len(pages), round(float(box.width)), round(float(box.height)),
         const gap = page.locator('.print-gap-button').first();
         await gap.press('Enter');
         assert.equal(await gap.getAttribute('data-multiplier'), '3');
-        await page.locator('.bp-gap-list button').first().press('Enter');
+        await page.locator('#bp-gaps .sg-width[data-mm="5"]').press('Enter');
         assert.equal(await gap.getAttribute('data-multiplier'), '5');
         await esc();
         for (const orientation of ['portrait', 'landscape']) {

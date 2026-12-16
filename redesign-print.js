@@ -30,7 +30,7 @@
     const originalPrintError = getPrintError;
     getPrintError = function () {
         const error = originalPrintError();
-        if (error) return error;
+        if (error) return error.replace('「名簿管理」でクラス名を保存','「クラス管理」でクラス名を保存');
         if (previewAssignment && previewAssignment === sortPreview && !validateSortAssignment(previewAssignment)) {
             return '番号順の配置が必須ルールを満たしません。配置し直してから印刷してください。';
         }
@@ -167,41 +167,191 @@
         }
     }
 
-    // 紙面上の楔はそのまま使える。縮小時にも押しやすい同じ操作を右／下にも用意。
+    // One editor, mounted either above the board or inside the print settings.
+    // Indexes stay relative to the original desk, even when inactive margins
+    // are cropped from print or the student's viewpoint reverses the drawing.
+    const gapDialog = byId('seat-gap-dialog');
+    const boardGaps = byId('btn-seat-gaps');
+    const editor = document.createElement('div');
+    editor.className = 'sg-editor';
+    editor.innerHTML = `
+        <div class="sg-room" aria-hidden="true">
+            <div class="sg-map"></div><span class="sg-desk">教卓</span>
+        </div>
+        <div class="sg-actions">
+            <div class="sg-axes"></div>
+            <div class="sg-target"><strong aria-live="polite"></strong><span>印刷時の幅</span></div>
+            <div class="sg-widths" role="group" aria-label="印刷時の幅">
+                ${[1,3,5].map(value => `<button type="button" class="sg-width" data-mm="${value}">
+                    <i aria-hidden="true" style="--sg-example:${value*2}px"></i>${value} mm</button>`).join('')}
+            </div>
+            <p class="sg-error" role="alert" hidden></p>
+        </div>`;
+    const room = editor.querySelector('.sg-room');
+    const map = editor.querySelector('.sg-map');
+    const axes = editor.querySelector('.sg-axes');
+    const gapError = editor.querySelector('.sg-error');
+    const target = editor.querySelector('.sg-target strong');
+    let selected = null;
+    let geometry = '';
+    const gapName = (axis, index) => `${index+1}–${index+2}${axis === 'columns' ? '列' : '行'}の間`;
+
     function buildGapList() {
-        gapList.replaceChildren();
-        const bounds = getGridBoundaries();
-        for (const axis of ['columns', 'rows']) {
-            const column = axis === 'columns';
-            const start = column ? bounds.currMinC : bounds.currMinR;
-            const end = column ? bounds.currMaxC : bounds.currMaxR;
+        const student = mode() ? getPrintStudentView() : isStudentView;
+        const b = getGridBoundaries();
+        const key = [b.currMinC,b.currMaxC,b.currMinR,b.currMaxR,student].join('/');
+        if (key === geometry) return;
+        geometry = key;
+        room.classList.toggle('sg-student',student);
+        axes.replaceChildren();
+        for (const axis of ['columns','rows']) {
+            const col = axis === 'columns';
+            const start = col ? b.currMinC : b.currMinR;
+            const end = col ? b.currMaxC : b.currMaxR;
             if (start === end) continue;
             const group = document.createElement('div');
-            const caption = document.createElement('b');
-            const unit = column ? '列' : '行';
-            caption.textContent = column ? '左から' : '手前から';
-            group.append(caption);
-            for (let i = start; i < end; i++) {
+            const title = col ? '横（列と列の間）' : '縦（行と行の間）';
+            group.innerHTML = `<div class="sg-axis-label">${icon('SeparatorVertical',17)}${title}</div>
+                <div class="sg-strip" role="group" aria-label="${title}"></div>`;
+            group.dataset.axis = axis;
+            const strip = group.lastElementChild;
+            for (let i=start; i<end; i++) {
                 const button = document.createElement('button');
                 button.type = 'button';
-                button.className = 'btn btn-outline bp-gap-action';
+                button.className = 'sg-boundary';
                 button.dataset.axis = axis;
                 button.dataset.index = String(i);
-                button.innerHTML = `${i+1}・${i+2}${unit}間<span></span>`;
-                button.addEventListener('click', () => cyclePrintGap(axis, i));
-                group.append(button);
+                button.innerHTML = `${i+1}–${i+2}<small></small>`;
+                button.addEventListener('click', () => {
+                    selected = {axis,index:i};
+                    syncGapList();
+                });
+                strip.append(button);
             }
-            gapList.append(group);
+            axes.append(group);
         }
     }
 
-    function syncGapList() {
-        for (const button of gapList.querySelectorAll('button')) {
-            const value = printSeatGaps[button.dataset.axis][Number(button.dataset.index)];
-            button.querySelector('span').textContent = value + 'mm';
-            button.classList.toggle('bp-wide', value !== 1);
+    function drawRoom() {
+        const b = getGridBoundaries();
+        const gaps = getVisiblePrintGaps(b);
+        // Reserve at least 55% for seats even on the 82px-high print map:
+        // nine maximum-width aisles may take no more than 9 × 5% of an axis.
+        const track = values => ['1fr', ...values.flatMap(n =>
+            [`min(${n*1.5+1.5}px, ${n*.75+1.25}%)`, '1fr'])].join(' ');
+        map.style.gridTemplateColumns = track(gaps.columns);
+        map.style.gridTemplateRows = track(gaps.rows);
+        const seats = document.createDocumentFragment();
+        for (let r=b.currMinR; r<=b.currMaxR; r++) {
+            for (let c=b.currMinC; c<=b.currMaxC; c++) {
+                const seat = document.createElement('span');
+                seat.style.gridColumn = String((c-b.currMinC)*2+1);
+                seat.style.gridRow = String((r-b.currMinR)*2+1);
+                if (inactiveSeats.has(r*NUM_COLS+c)) seat.className = 'sg-vacant';
+                seats.append(seat);
+            }
         }
+        if (selected) {
+            const aisle = document.createElement('i');
+            aisle.className = 'sg-highlight';
+            const col = selected.axis === 'columns';
+            const trackNumber = (selected.index-(col ? b.currMinC : b.currMinR))*2+2;
+            aisle.style.gridColumn = col ? String(trackNumber) : '1/-1';
+            aisle.style.gridRow = col ? '1/-1' : String(trackNumber);
+            seats.append(aisle);
+        }
+        map.replaceChildren(seats);
     }
+
+    function syncGapList() {
+        buildGapList();
+        const buttons = [...axes.querySelectorAll('button')];
+        const active = buttons.find(btn => btn.dataset.axis === selected?.axis &&
+            Number(btn.dataset.index) === selected.index) || buttons[0];
+        if (!active) {
+            selected = null;
+            editor.querySelector('.sg-actions').hidden = true;
+            drawRoom();
+            return;
+        }
+        editor.querySelector('.sg-actions').hidden = false;
+        const axis = active.dataset.axis;
+        const index = Number(active.dataset.index);
+        selected = {axis,index};
+        for (const button of buttons) {
+            const a = button.dataset.axis;
+            const i = Number(button.dataset.index);
+            const mm = printSeatGaps[a][i];
+            button.setAttribute('aria-pressed',String(button === active));
+            button.setAttribute('aria-label',`${gapName(a,i)}、印刷時 ${mm} mm`);
+            button.querySelector('small').textContent = mm + ' mm';
+        }
+        // Only move this strip: do not scroll the paper, board or other axis.
+        const strip = active.parentElement;
+        const rect = active.getBoundingClientRect();
+        const area = strip.getBoundingClientRect();
+        if (rect.left < area.left) strip.scrollLeft += rect.left-area.left;
+        if (rect.right > area.right) strip.scrollLeft += rect.right-area.right;
+        editor.dataset.axis = axis;
+        target.textContent = gapName(axis,index);
+        for (const button of editor.querySelectorAll('.sg-width')) {
+            button.setAttribute('aria-pressed',String(Number(button.dataset.mm) === printSeatGaps[axis][index]));
+        }
+        drawRoom();
+    }
+
+    function mountEditor(host) {
+        geometry = '';
+        selected = null;
+        gapError.hidden = true;
+        host.append(editor);
+        syncGapList();
+    }
+
+    // Do not mutate the live gaps before the class snapshot is committed.
+    // Neither changing a gap nor clicking a paper marker changes placement.
+    function setGap(axis,index,value,fromPaper) {
+        if (isCalculating || exceptionMode || !['columns','rows'].includes(axis)
+            || !Number.isInteger(index) || index < 0 || index >= printSeatGaps[axis].length
+            || ![1,3,5].includes(value)) return;
+        selected = {axis,index};
+        const next = normalizePrintSeatGaps(printSeatGaps);
+        gapError.hidden = true;
+        if (next[axis][index] === value) return;
+        next[axis][index] = value;
+        if (!saveCurrentClassData({printSeatGaps:next})) {
+            syncGapList();
+            gapError.textContent = '間隔を保存できませんでした。変更前の幅を維持しています。';
+            gapError.hidden = false;
+            gapError.scrollIntoView({block:'nearest',inline:'nearest'});
+            return;
+        }
+        printSeatGaps = next;
+        updateGridRowsVisibility();
+        autoFitText();
+        if (mode()) renderPrintLayout(fromPaper ? selected : null);
+        else syncGapList();
+    }
+    cyclePrintGap = function (axis,index) {
+        const value = printSeatGaps[axis]?.[index];
+        if (value !== undefined) setGap(axis,index,value === 1 ? 3 : value === 3 ? 5 : 1,true);
+    };
+    for (const button of editor.querySelectorAll('.sg-width')) {
+        button.addEventListener('click', () => {
+            if (selected) setGap(selected.axis,selected.index,Number(button.dataset.mm),false);
+        });
+    }
+    boardGaps.addEventListener('click', () => {
+        if (mode() || isCalculating || exceptionMode || gapDialog.open) return;
+        mountEditor(gapDialog);
+        gapDialog.showModal();
+        gapDialog.scrollTop = 0;
+    });
+    gapDialog.querySelector('.sg-close').addEventListener('click', () => gapDialog.close());
+    gapDialog.addEventListener('close', () => boardGaps.focus({preventScroll:true}));
+    gapDialog.addEventListener('keydown', e => {
+        if (e.key === 'Escape') e.stopPropagation();
+    });
 
     function showOptions() {
         const expanded = !gaps.hidden || !panel.hidden;
@@ -213,8 +363,7 @@
         root.classList.toggle('bp-gap-mode', open);
         gapButton.setAttribute('aria-expanded', String(open));
         if (open) {
-            buildGapList();
-            syncGapList();
+            mountEditor(gapList);
         }
         showOptions();
         focusOption(open ? gapClose : gapButton, open);
@@ -249,6 +398,11 @@
     });
 
     function updateChrome() {
+        for (const wedge of root.querySelectorAll('.print-gap-button')) {
+            const label = wedge.title.replaceAll('倍',' mm');
+            wedge.title = label;
+            wedge.setAttribute('aria-label', label);
+        }
         const draft = Boolean(previewAssignment);
         state.classList.toggle('bp-draft', draft);
         state.innerHTML = draft ? icon('CircleDashed', 15) + '未確定' :

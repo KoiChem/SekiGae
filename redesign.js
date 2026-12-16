@@ -48,7 +48,7 @@
 
     // Keep the two original class selectors and their change handlers, with one
     // current control in the same header position across both workspaces.
-    const menus = { 'data-tools': 'btn-open-data', 'class-tools': 'btn-open-other' };
+    const menus = { 'data-tools': 'btn-open-data', 'class-tools': 'btn-class-tools', 'orientation-tools': 'btn-open-other' };
     function toggleMenu(target = '', focus = false) {
         for (const [id, trigger] of Object.entries(menus)) {
             const el = byId(id);
@@ -74,8 +74,10 @@
     document.addEventListener('focusin', e => {
         if (!e.target.closest('dialog,.modal-overlay,.b-popover')) menuReturn = null;
     });
-    document.addEventListener('close', () => {
-        if (menuReturn && document.activeElement === body && !one('dialog[open],.modal-overlay[style*="flex"]')) {
+    document.addEventListener('close', e => {
+        // Chrome may still report the closed dialog's cancel button until blur.
+        const orphaned = document.activeElement === body || e.target.contains(document.activeElement);
+        if (menuReturn && orphaned && !one('dialog[open],.modal-overlay[style*="flex"]')) {
             menuReturn.focus({preventScroll:true});
         }
     }, true);
@@ -89,10 +91,10 @@
         });
     }
     document.addEventListener('pointerdown', e => {
-        if (!e.target.closest('.b-popover,#btn-open-data,#btn-open-other')) toggleMenu();
+        if (!e.target.closest('.b-popover,#btn-open-data,#btn-open-other,#btn-class-tools')) toggleMenu();
     });
     document.addEventListener('focusin', e => {
-        if (!e.target.closest('.b-popover,#btn-open-data,#btn-open-other')) toggleMenu();
+        if (!e.target.closest('.b-popover,#btn-open-data,#btn-open-other,#btn-class-tools')) toggleMenu();
     });
     byId('class-name-input').addEventListener('input', () => {
         if (isRoster()) updateRosterStatus();
@@ -114,7 +116,7 @@
         const roster = isRoster();
         byId('class-select').hidden = roster;
         byId('class-select-students').hidden = !roster;
-        for (const id of ['class-select','class-select-students','btn-open-data','btn-open-other']) {
+        for (const id of ['class-select','class-select-students','btn-open-data','btn-open-other','btn-class-tools']) {
             byId(id).disabled = printing;
         }
         for (const button of all('.tab-header nav button')) {
@@ -363,7 +365,7 @@
     }
 
     // Seat dimensions keep the existing resize transaction (including the
-    // destructive-change dialog). Both entrances open the same two-axis editor.
+    // destructive-change dialog). One entrance shows both dimensions.
     const sizeButton = updateSeatSizeButton;
     updateSeatSizeButton = function() {
         sizeButton();
@@ -374,23 +376,27 @@
         set('back-band-label', `後列（最後${depth}段）`);
         set('fb-band-label', `前・後ろ：${depth}行ずつ`);
         refreshFairnessLabels();
-        for (const [id, glyph, caption, value] of [
-            ['btn-seat-size','Columns3','横・列', NUM_COLS + '列'],
-            ['btn-size-rows','Rows3','縦・行', NUM_ROWS + '行']
-        ]) {
-            const btn = byId(id);
-            const small = document.createElement('small');
-            const text = document.createElement('span');
-            small.textContent = caption;
-            text.append(small, value);
-            btn.replaceChildren(icon(glyph),text,icon('ChevronDown',15));
-            btn.setAttribute('aria-label', '座席数 ' + value + 'を変更');
-            btn.disabled = isCalculating || exceptionMode;
-        }
+        const size = byId('btn-seat-size');
+        const value = NUM_COLS + '列 × ' + NUM_ROWS + '行';
+        const text = document.createElement('span');
+        const caption = document.createElement('small');
+        caption.textContent = '座席数';
+        text.append(caption, value);
+        size.replaceChildren(icon('LayoutGrid'),text,icon('ChevronRight',15));
+        size.setAttribute('aria-label','座席数 ' + value + 'を変更');
+        byId('btn-seat-gaps').disabled = size.disabled;
     };
-    byId('btn-size-rows').onclick = () => {
-        openSeatSizeModal();
-        if (byId('seat-size-dialog').open) byId('seat-size-rows').focus();
+    // Keep the original physical boundaries; narrow screens only compress the
+    // on-screen gutters. Print and the stored millimetres remain independent.
+    const layoutGrid = updateGridRowsVisibility;
+    updateGridRowsVisibility = function () {
+        layoutGrid();
+        const gaps = getVisiblePrintGaps();
+        const tracks = values => ['minmax(0,1fr)', ...values.flatMap(n =>
+            ['calc(' + n + ' * var(--b-gap-unit,4px))','minmax(0,1fr)'])].join(' ');
+        grid.style.gridTemplateColumns = tracks(gaps.columns);
+        grid.style.gridTemplateRows = tracks(gaps.rows);
+        grid.style.setProperty('--row-gaps', 'calc(' + gaps.rows.reduce((a,b) => a+b,0) + ' * var(--b-gap-unit,4px))');
     };
     const originalView = updateMainViewToggleUi;
     updateMainViewToggleUi = function() {
