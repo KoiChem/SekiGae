@@ -686,4 +686,26 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign .b-popover .b-between { gap:8px; }
     .redesign .b-global :is(#btn-open-data,a[rel],#btn-open-other) { width:33px; }
 }
+/* Narrow cells: put constraint markers above the ID instead of consuming its width.
+   Use the actual cell size, so board enlargement restores the usual corner layout. */
+@container (max-width: 54px) {
+    .b-extended-grid #seat-grid .seat-corner-markers {
+        --symbol-size:clamp(7px,36cqw,12px);
+        left:0; right:0; justify-content:center; gap:1px;
+    }
+    .b-extended-grid #seat-grid .seat:has(.seat-corner-markers > :not([hidden])) .seat-content {
+        box-sizing:border-box; padding-top:calc(clamp(7px,36cqw,12px) + 3px);
+    }
+    .b-extended-grid #seat-grid .seat .seat-fixed-row[data-row-key="id"] { padding-inline:0 !important; }
+}
+@container (max-width: 24px) {
+    .b-extended-grid #seat-grid .seat:not(.inactive) .seat-label { font-size:clamp(9px,54cqw,11px); }
+    .b-extended-grid #seat-grid .seat.inactive-hidden .seat-label { padding-inline:0; font-size:9px; }
+}
+@media (max-width: 335px) {
+    .b-extended-grid #excel-import-modal .excel-import-mini-grid {
+        grid-template-columns:repeat(var(--grid-cols),27px) !important;
+    }
+    .b-extended-grid #excel-import-modal .excel-import-cell { width:27px; font-size:9px; }
+}
 }

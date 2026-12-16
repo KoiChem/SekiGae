@@ -367,6 +367,13 @@
     const sizeButton = updateSeatSizeButton;
     updateSeatSizeButton = function() {
         sizeButton();
+        body.classList.toggle('b-extended-grid', NUM_COLS > 8 || NUM_ROWS < 4);
+        const depth = endRowDepth(NUM_ROWS);
+        set('desk-pair-label', getDeskPairLabels().join(' / '));
+        set('front-band-label', `前列（最前${depth}段）`);
+        set('back-band-label', `後列（最後${depth}段）`);
+        set('fb-band-label', `前・後ろ：${depth}行ずつ`);
+        refreshFairnessLabels();
         for (const [id, glyph, caption, value] of [
             ['btn-seat-size','Columns3','横・列', NUM_COLS + '列'],
             ['btn-size-rows','Rows3','縦・行', NUM_ROWS + '行']

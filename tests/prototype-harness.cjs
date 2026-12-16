@@ -1,12 +1,12 @@
 const fs=require('node:fs'),vm=require('node:vm'),path=require('node:path');
 const target = path.join(__dirname, '../app.js');
 const source = fs.readFileSync(target, 'utf8');
-function setup(search = '') {
+function setup(search = '', grid = '') {
     const storage = new Map();
     const elements = new Map();
     const context = vm.createContext({console, URLSearchParams, setTimeout, clearTimeout,
         window:{location:{search},addEventListener(){}},
-        document:{addEventListener(){},body:{classList:{contains:()=>false}},getElementById(id){
+        document:{currentScript:{dataset:{grid}},addEventListener(){},body:{classList:{contains:()=>false}},getElementById(id){
             if(!elements.has(id)) elements.set(id,{value:'',checked:false,dataset:{},classList:{toggle(){}}});
             return elements.get(id);
         }},localStorage:{getItem:k=>storage.get(k)||null,setItem:(k,v)=>storage.set(k,v),removeItem:k=>storage.delete(k)},

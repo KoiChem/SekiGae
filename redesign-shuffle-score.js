@@ -96,9 +96,10 @@ function buildRedesignShuffleScoreContext(students, _isCheckerboard, executionCo
     // normal detailed scoring, and do not certify using a rounded table.
     const scoreKeys = Object.keys(scoreContext).filter(key => /^soft.*(Base|Step)$/.test(key));
     const bases = scoreKeys.filter(key => key.endsWith('Base')).map(key => scoreContext[key]);
-    // At most 80 entries per historic board (including old backups with
-    // repeated IDs). Bound doubled so adding half-point pair costs stays exact.
-    const bound = 2 * Math.max(1, histories.length) * 80 * seatCount *
+    // Histories may contain a larger grid than today’s, or repeated IDs in
+    // old backups. Double the bound to keep half-point pair costs exact.
+    const maxHistorySeats = GRID_COLUMNS.length * GRID_MAX_ROWS;
+    const bound = 2 * Math.max(1, histories.length) * maxHistorySeats * seatCount *
         bases.reduce((sum, score) => sum + score, 0);
     const canUseNumbers = Number.isSafeInteger(bound) &&
         scoreKeys.every(key => Number.isSafeInteger(scoreContext[key]) && scoreContext[key] >= 0 &&

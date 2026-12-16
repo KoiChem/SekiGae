@@ -275,8 +275,13 @@ function reportSaveFailure(error) {
 const SAMPLE_BACKUP_URL = './meibo_sample.json';
 /** クラス・バックアップとは独立した、この端末での画面表示の好み。 */
 const UI_LAYOUT_STORAGE_KEY = `${PREFIX}ui_layout`;
+// 指定がある新画面だけ寸法を拡張する。通常版の選択肢・読込範囲は従来どおり。
+const REDESIGN_GRID = document.currentScript?.dataset?.grid === 'redesign';
+const GRID_COLUMNS = REDESIGN_GRID ? 'abcdefghij' : 'abcdefgh';
+const GRID_MIN_COLS = 4, GRID_MIN_ROWS = REDESIGN_GRID ? 2 : 4, GRID_MAX_ROWS = 10;
+const GRID_RANGE = `横${GRID_MIN_COLS}〜${GRID_COLUMNS.length}列、縦${GRID_MIN_ROWS}〜${GRID_MAX_ROWS}行`;
 let NUM_COLS = 6, NUM_ROWS = 7, TOTAL_SEATS = 42;
-let COLS_LABELS = ['a','b','c','d','e','f'];
+let COLS_LABELS = GRID_COLUMNS.slice(0, NUM_COLS).split('');
 const SHUFFLE_ALGORITHM_VERSION = 'seed-v9-two-row-history-and-placement-exemptions';
 const UINT32_MAX = 0xFFFFFFFF;
 /**
@@ -3021,14 +3026,7 @@ function initTeacherFlow() {
     });
     roster.addEventListener('compositionend', updateRosterStatus);
     new MutationObserver(updateRosterStatus).observe(getRosterTableBody(), { childList: true });
-    document.querySelectorAll('.soft-score-input').forEach(field => {
-        const row = field.closest('tr');
-        const column = field.closest('td').cellIndex;
-        field.setAttribute('aria-label', row.cells[0].textContent + 'の' + field.closest('table').tHead.rows[0].cells[column].textContent);
-    });
-    document.querySelectorAll('.fairness-btn-group').forEach(group => {
-        group.setAttribute('aria-label', group.closest('.fairness-row').querySelector('.fairness-label').textContent);
-    });
+    refreshFairnessLabels();
     // 画面上部の通知や候補の凡例が高さを変えたときも、実際の席の大きさに合わせ直す。
     new ResizeObserver(() => {
         const grid = document.getElementById('seat-grid');
@@ -3038,6 +3036,17 @@ function initTeacherFlow() {
         if (event.key !== 'Escape' || event.defaultPrevented || event.isComposing || !document.body.classList.contains('print-mode') || document.querySelector('dialog[open]')) return;
         if (!document.getElementById('ps-color-palette').hidden) closePrintColorPalette(true);
         else togglePrintMode();
+    });
+}
+
+function refreshFairnessLabels() {
+    document.querySelectorAll('.soft-score-input').forEach(field => {
+        const row = field.closest('tr');
+        const column = field.closest('td').cellIndex;
+        field.setAttribute('aria-label', row.cells[0].textContent + 'の' + field.closest('table').tHead.rows[0].cells[column].textContent);
+    });
+    document.querySelectorAll('.fairness-btn-group').forEach(group => {
+        group.setAttribute('aria-label', group.closest('.fairness-row').querySelector('.fairness-label').textContent);
     });
 }
 
@@ -4600,7 +4609,7 @@ function getSeatLabel(index) { return `${COLS_LABELS[index % NUM_COLS]}${Math.fl
 function getIndexFromLabel(label) {
     label = label.toLowerCase();
     const cIdx = COLS_LABELS.indexOf(label.charAt(0)), r = parseInt(label.substring(1));
-    return (!/^[a-h](?:[1-9]|10)$/.test(label) || cIdx === -1 || r < 1 || r > NUM_ROWS) ? -1 : (r - 1) * NUM_COLS + cIdx;
+    return (!/^[a-z](?:[1-9]|10)$/.test(label) || cIdx === -1 || r < 1 || r > NUM_ROWS) ? -1 : (r - 1) * NUM_COLS + cIdx;
 }
 function isPair(i, j) { return Math.floor(i / NUM_COLS) === Math.floor(j / NUM_COLS) && Math.floor((i % NUM_COLS) / 2) === Math.floor((j % NUM_COLS) / 2); }
 function isOrthogonallyAdjacent(i, j) {
@@ -4620,7 +4629,7 @@ function parsePlacementItems(rawItems) {
     const items = rawItems.split(',').map(x => x.trim()).filter(Boolean);
     if (items.length === 0) return null;
     const allSeat = items.every(x => getIndexFromLabel(x) >= 0);
-    const allCol = items.every(x => /^[a-h]$/.test(x) && COLS_LABELS.includes(x));
+    const allCol = items.every(x => COLS_LABELS.includes(x));
     const allRow = items.every(x => /^(?:[1-9]|10)$/.test(x) && Number(x) <= NUM_ROWS);
     if (allSeat) return { kind: 'seat', values: items.map(getIndexFromLabel).filter(i => i !== -1) };
     if (allCol) return { kind: 'col', values: items.map(x => COLS_LABELS.indexOf(x)).filter(i => i !== -1) };
@@ -4924,7 +4933,10 @@ function buildAdjacentIncludingDiagonalMap() {
     });
 }
 // 各列の有効な端とその隣の行。途中の無効席を飛ばして3行目までは広げない。
-function inEndRows(row, end, direction) {
+function endRowDepth(rows) { return rows < 4 ? 1 : 2; }
+function inEndRows(row, end, direction, rows, opposite) {
+    // 2・3行は前後を重複させない。列内に有効席が1つしかない場合は中立。
+    if (endRowDepth(rows) === 1) return end !== opposite && row === end;
     return end >= 0 && (row === end || row === end + direction);
 }
 
@@ -4973,8 +4985,8 @@ function buildPastConstraintMaps(students, historyList) {
             if (sameGridDimensions(history)) maps.pastSeatsMap[studentId].push({ seatIdx: i, depth: depth });
             const row = Math.floor(i / cols);
             const col = i % cols;
-            if (inEndRows(row, historyMinRowByCol[col], 1)) maps.pastFront[studentId].push(depth);
-            if (inEndRows(row, historyMaxRowByCol[col], -1)) maps.pastBack[studentId].push(depth);
+            if (inEndRows(row, historyMinRowByCol[col], 1, rows, historyMaxRowByCol[col])) maps.pastFront[studentId].push(depth);
+            if (inEndRows(row, historyMaxRowByCol[col], -1, rows, historyMinRowByCol[col])) maps.pastBack[studentId].push(depth);
             if (col === historyMinCol) {
                 if (historyEdgeMin === EDGE_WINDOW) maps.pastWindow[studentId].push(depth);
                 else maps.pastCorridor[studentId].push(depth);
@@ -5578,8 +5590,8 @@ function analyzeSoftConstraintsWithContext(assignment, context) {
         const exemptions = student.fairnessExemptions || getStudentFairnessExemptions(student);
         const colMinR = context.currMinRByCol[col];
         const colMaxR = context.currMaxRByCol[col];
-        if (inEndRows(row, colMinR, 1)) applyFrontPenalty(student, !exemptions.frontBack);
-        if (inEndRows(row, colMaxR, -1)) applyBackPenalty(student, !exemptions.frontBack);
+        if (inEndRows(row, colMinR, 1, NUM_ROWS, colMaxR)) applyFrontPenalty(student, !exemptions.frontBack);
+        if (inEndRows(row, colMaxR, -1, NUM_ROWS, colMinR)) applyBackPenalty(student, !exemptions.frontBack);
         if (!exemptions.edge) {
             if (col === b.currMinC) {
                 if (context.edgeMin === EDGE_WINDOW) {
@@ -6586,9 +6598,10 @@ function showLogModal() {
     if (Array.isArray(d.individualPenaltyRows)) {
         html += renderRotationDupPenalty('生徒別のポイント（優先ルールの合算）', `最大${formatPenaltyPoints(d.maxIndividualPenalty)}点・${d.penalizedStudentCount || 0}人`, d, 'individualPenaltyRows', 'legacyIndividualPenaltyRows', 'log-det-individual', d.totalScore);
     }
-    html += renderRotationDupPenalty('前列重複（各列の前2行）', hintFront, d, 'frontDupRows', 'frontDupStrs', 'log-det-front', d.scoreFront);
-    html += renderRotationDupPenalty('後列重複（各列の後ろ2行）', hintBack, d, 'backDupRows', 'backDupStrs', 'log-det-back', d.scoreBack);
-    html += renderPenalty('過去の机ペア重複（a-b/c-d/e-f）', hintPair, d.pastPairStrs, 'log-det-pp', d.scorePair);
+    html += renderRotationDupPenalty(`前列重複（各列の前${endRowDepth(NUM_ROWS)}行）`, hintFront, d, 'frontDupRows', 'frontDupStrs', 'log-det-front', d.scoreFront);
+    html += renderRotationDupPenalty(`後列重複（各列の後ろ${endRowDepth(NUM_ROWS)}行）`, hintBack, d, 'backDupRows', 'backDupStrs', 'log-det-back', d.scoreBack);
+    const pairs = REDESIGN_GRID ? getDeskPairLabels().join('/') : 'a-b/c-d/e-f';
+    html += renderPenalty(`過去の机ペア重複（${pairs}）`, hintPair, d.pastPairStrs, 'log-det-pp', d.scorePair);
     if (boardHasWindowEdge()) {
         html += renderRotationDupPenalty('窓側重複（端列・窓トグル）', hintWin, d, 'windowDupRows', 'legacyWinStrs', 'log-det-win', d.scoreWindow != null ? d.scoreWindow : 0);
     }
@@ -8998,7 +9011,8 @@ function hideAlert() { document.getElementById('alert-box').style.display = 'non
 // --- クラスごとの座席寸法 ---
 function getGridDimensions() { return {cols: NUM_COLS, rows: NUM_ROWS}; }
 function validGridDimensions(cols, rows) {
-    return Number.isInteger(cols) && cols >= 4 && cols <= 8 && Number.isInteger(rows) && rows >= 4 && rows <= 10;
+    return Number.isInteger(cols) && cols >= GRID_MIN_COLS && cols <= GRID_COLUMNS.length
+        && Number.isInteger(rows) && rows >= GRID_MIN_ROWS && rows <= GRID_MAX_ROWS;
 }
 function getHistoryDimensions(entry) {
     return validGridDimensions(entry?.cols, entry?.rows) ? {cols:entry.cols, rows:entry.rows} : {cols:6, rows:7};
@@ -9010,12 +9024,17 @@ function sameGridDimensions(entry) {
 function setGridDimensions(cols, rows) {
     if (!validGridDimensions(cols, rows)) throw new Error('INVALID_GRID_DIMENSIONS');
     NUM_COLS = cols; NUM_ROWS = rows; TOTAL_SEATS = cols * rows;
-    COLS_LABELS = 'abcdefgh'.slice(0, cols).split('');
+    COLS_LABELS = GRID_COLUMNS.slice(0, cols).split('');
     const style = document.documentElement?.style;
     if (style) { style.setProperty('--grid-cols', cols); style.setProperty('--grid-rows', rows); }
 }
 function isPairInGrid(i, j, cols) {
     return i !== j && Math.floor(i / cols) === Math.floor(j / cols) && Math.floor((i % cols) / 2) === Math.floor((j % cols) / 2);
+}
+function getDeskPairLabels() {
+    const labels = [];
+    for (let col = 0; col + 1 < NUM_COLS; col += 2) labels.push(COLS_LABELS[col] + '-' + COLS_LABELS[col + 1]);
+    return labels;
 }
 function getPairSeatIndex(index) {
     const col = index % NUM_COLS;
@@ -9023,7 +9042,7 @@ function getPairSeatIndex(index) {
     return index - 1;
 }
 function planSeatResize(cols, rows) {
-    if (!validGridDimensions(cols, rows)) return {ok:false, message:'横4〜8列、縦4〜10行で設定してください。'};
+    if (!validGridDimensions(cols, rows)) return {ok:false, message:`${GRID_RANGE}で設定してください。`};
     const assignment = Array(cols * rows).fill(null), nextInactive = new Set();
     let clearPlacement = false;
     const committedInactive = previewInactiveSeatsBackup || inactiveSeats;
@@ -9036,13 +9055,15 @@ function planSeatResize(cols, rows) {
     }
     if (currentStudents.length > cols * rows - nextInactive.size) return {ok:false, message:`生徒${currentStudents.length}名に対して有効座席が${cols * rows - nextInactive.size}席です。人数が収まる座席数・空席設定にしてください。`};
     const sources = [...currentStudents.map(s=>({label:s.name || s.id,text:s.flags || ''})),{label:'全体ルール',text:document.getElementById('overall-rules').value || ''}];
+    // 新画面では個人の @(...) に加え、全体の @番号の先頭(...) も縮小前に確認する。
+    const pattern = REDESIGN_GRID ? /@[a-z0-9]*\(([^)]+)\)/g : /@\(([^)]+)\)/g;
     for (const source of sources) {
-        for (const match of normalizeStr(source.text).matchAll(/@\(([^)]+)\)/g)) {
+        for (const match of normalizeStr(source.text).matchAll(pattern)) {
             for (const token of match[1].split(',').map(t=>t.trim())) {
-                const seat = /^([a-h])([1-9]|10)$/.exec(token);
-                const col = /^[a-h]$/.test(token) ? token.charCodeAt(0)-97 : seat ? seat[1].charCodeAt(0)-97 : -1;
-                const row = /^(?:[1-9]|10)$/.test(token) ? Number(token)-1 : seat ? Number(seat[2])-1 : -1;
-                if (col >= cols || row >= rows) return {ok:false,message:`${source.label}の指定 @(${match[1]}) が変更後の範囲外です。先に指定を修正してください。`};
+                const seat = /^([a-z])([1-9]|10)$/.exec(token);
+                const col = seat || token.length === 1 ? GRID_COLUMNS.indexOf(token[0]) : -1;
+                const row = /^(?:[1-9]|10)$/.test(token) ? Number(token)-1 : seat && col >= 0 ? Number(seat[2])-1 : -1;
+                if (col >= cols || row >= rows) return {ok:false,message:`${source.label}の指定 ${match[0]} が変更後の範囲外です。先に指定を修正してください。`};
             }
         }
     }
@@ -9066,7 +9087,8 @@ function updateSeatSizeSummary() {
 let seatSizeRestoreTarget = null, seatResizePending = false;
 function openSeatSizeModal() {
     if (isCalculating || exceptionMode) return;
-    for (const [id,min,max,value] of [['seat-size-cols',4,8,NUM_COLS],['seat-size-rows',4,10,NUM_ROWS]]) {
+    for (const [id,min,max,value] of [['seat-size-cols',GRID_MIN_COLS,GRID_COLUMNS.length,NUM_COLS],
+        ['seat-size-rows',GRID_MIN_ROWS,GRID_MAX_ROWS,NUM_ROWS]]) {
         const select = document.getElementById(id);select.replaceChildren();
         for (let i=min;i<=max;i++) { const option=document.createElement('option');option.value=i;option.textContent=i;select.appendChild(option); }
         select.value=value;
@@ -9174,7 +9196,7 @@ function validateTrialClassData(data, strictIds = false) {
     for (const entry of snapshots) {
         if (!entry || typeof entry !== 'object' || Array.isArray(entry) ||
             ['memo', 'date'].some(key => entry[key] != null && typeof entry[key] !== 'string')) return '履歴の形式が不正です。';
-        if ((entry.cols !== undefined || entry.rows !== undefined) && !validGridDimensions(entry.cols,entry.rows)) return '座席数は横4〜8列、縦4〜10行である必要があります。';
+        if ((entry.cols !== undefined || entry.rows !== undefined) && !validGridDimensions(entry.cols,entry.rows)) return `座席数は${GRID_RANGE}である必要があります。`;
         const {cols,rows}=getHistoryDimensions(entry), total=cols*rows;
         if (entry.assignment !== undefined && (!Array.isArray(entry.assignment) || entry.assignment.length !== total)) return '座席数と配置データの長さが一致しません。';
         if (entry.assignment !== undefined && !validTrialStudentList(entry.assignment, true, strictIds)) return '配置の生徒データまたは番号が不正です。';

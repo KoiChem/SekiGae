@@ -6,7 +6,7 @@
 <title>SekiGae｜席替え・新デザイン</title>
 <link rel="stylesheet" href="styles.css?v=20261215-rules-flow">
 <link rel="stylesheet" href="redesign-storage.css?v=20261215-b1">
-<link rel="stylesheet" href="redesign.css?v=20261215-settings1">
+<link rel="stylesheet" href="redesign.css?v=20261216-grid1">
 <link rel="stylesheet" href="redesign-print.css?v=20261215-b3">
 <style id="print-page-orientation-style" media="print">
 @page { size: A4 landscape; margin: 10mm; }
@@ -529,7 +529,7 @@
                     ・<code>NG(01,02)</code>（前後・左右・斜めの隣接を禁止。1行に1組）<br>
                     ・<code>NG(1*,2*)</code>（1で始まる番号と2で始まる番号を離す）<br>
                     ※備考欄（@指定）・全体ルール・市松はすべて必須ルールです。競合時は配置できません。<br>
-                    ※机ペア相手（a-b / c-d / e-f）の重複回避は、配置調整時の優先ルールで扱います。
+                    ※机ペア相手（<span id="desk-pair-label">a-b / c-d / e-f</span>）の重複回避は、配置調整時の優先ルールで扱います。
                 </div>
             </details>
             <details id="score-details" class="panel">
@@ -542,12 +542,12 @@
                     </thead>
                     <tbody>
                         <tr>
-                            <td>前列（最前2段）</td>
+                            <td id="front-band-label">前列（最前2段）</td>
                             <td><input type="text" id="soft-front-base" class="soft-score-input" inputmode="numeric" autocomplete="off" value="1000"></td>
                             <td><input type="text" id="soft-front-step" class="soft-score-input" inputmode="numeric" autocomplete="off" value="50"></td>
                         </tr>
                         <tr>
-                            <td>後列（最後2段）</td>
+                            <td id="back-band-label">後列（最後2段）</td>
                             <td><input type="text" id="soft-back-base" class="soft-score-input" inputmode="numeric" autocomplete="off" value="1000"></td>
                             <td><input type="text" id="soft-back-step" class="soft-score-input" inputmode="numeric" autocomplete="off" value="50"></td>
                         </tr>
@@ -588,7 +588,7 @@
                 </div>
                 <div class="fairness-pair-grid">
                     <div class="fairness-row">
-                        <span class="fairness-label">前・後ろ：2行ずつ</span>
+                        <span class="fairness-label" id="fb-band-label">前・後ろ：2行ずつ</span>
                         <div class="fairness-btn-group" id="fair-btns-fb" role="group">
                             <button type="button" class="fairness-btn" data-value="0" onclick="setFairnessFromButton('fb', 0)">0</button>
                             <button type="button" class="fairness-btn" data-value="1" onclick="setFairnessFromButton('fb', 1)">1</button>
@@ -859,13 +859,13 @@
     <p id="seat-size-summary" aria-live="polite"></p><p id="seat-size-error" role="alert" hidden></p>
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" onclick="closeSeatSizeModal()">キャンセル</button><button type="button" class="btn" id="seat-size-apply" onclick="applySeatResize()">変更する</button></div>
 </dialog>
-<script src="app.js?v=20261215-rules-flow"></script>
+<script src="app.js?v=20261216-grid1" data-grid="redesign"></script>
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
 <script src="redesign-storage.js?v=20261215-b1"></script>
-<script src="redesign.js?v=20261215-settings1"></script>
+<script src="redesign.js?v=20261216-grid1"></script>
 <script src="redesign-print.js?v=20261215-b3"></script>
-<script src="redesign-shuffle-score.js?v=20261215-sh1"></script>
+<script src="redesign-shuffle-score.js?v=20261216-grid1"></script>
 <script src="redesign-shuffle-sampling.js?v=20261215-sh1"></script>
 <script src="redesign-shuffle.js?v=20261215-sh1"></script>
 <script src="redesign-arrangement-dialogs.js?v=20261215-arrange1"></script>
