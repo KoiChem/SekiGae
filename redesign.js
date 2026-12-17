@@ -402,6 +402,8 @@
     updateMainViewToggleUi = function() {
         originalView();
         label('btn-main-view-toggle','ArrowDownUp',isStudentView?'生徒視点':'教員視点');
+        byId('btn-main-view-toggle').setAttribute('aria-label', isStudentView
+            ? '生徒視点（教員視点に切り替え）' : '教員視点（生徒視点に切り替え）');
     };
     const zoom = toggleBoardZoom;
     toggleBoardZoom = function() {
@@ -459,14 +461,10 @@
         panel = kind;
         closeColorPalette();
         byId('main-action-controls').hidden = Boolean(kind);
-        for (const key of ['layout','history']) {
-            expanded('btn-open-' + key, key === kind);
-            byId(key + '-tools').hidden = key !== kind;
-        }
+        byId('layout-tools').hidden = kind !== 'layout';
         expanded('btn-settings-layout', kind === 'layout');
         main.dataset.panel = kind;
         rail.scrollTop = 0;
-        if (kind === 'history') updateCopySource();
         if (kind) {
             const head = byId(kind + '-tools').querySelector('.b-close');
             head.focus({preventScroll:true});
@@ -481,16 +479,14 @@
                 main.scrollTop = panelReturn.board;
                 rail.scrollTop = panelReturn.rail;
                 const origin = panelReturn.trigger;
-                // The phone shortcut may no longer exist after rotating.
-                const target = origin.getClientRects().length ? origin : byId('btn-settings-layout');
-                target.focus({preventScroll:true});
-                target.scrollIntoView({block:'nearest',inline:'nearest'});
+                origin.focus({preventScroll:true});
+                origin.scrollIntoView({block:'nearest',inline:'nearest'});
             }
             panelReturn = null;
         }
     }
     main.addEventListener('arrangement-created', () => {
-        // A placement command is available even when History or Format is open.
+        // Placement commands remain available while Format is open.
         if (panel) openPanel();
         else byId('settings-bottom').scrollTop = 0;
     });
@@ -499,25 +495,116 @@
         set('copy-source', '番号コピー：' + (select.value !== '' ? '選択中の履歴' : '現在の盤面'));
     }
     byId('history-select').addEventListener('change', updateCopySource);
-    for (const key of ['layout','history']) {
-        for (const button of all('button[aria-controls="' + key + '-tools"]')) {
-            button.onclick = () => openPanel(panel === key ? '' : key, true, button);
+    byId('btn-settings-layout').onclick = event => openPanel('layout', true, event.currentTarget);
+    byId('layout-tools').querySelector('.b-close').onclick = () => openPanel('', true);
+    byId('btn-open-history').onclick = event => {
+        if (panel) openPanel();
+        window.openSeatHistoryBrowser(event.currentTarget);
+    };
+    window.refreshSeatHistoryControls = () => set('history-count', histories.length);
+
+    // Only the redesign adds optional capture times. Legacy candidates retain
+    // their original order; do not invent a date when loading older backups.
+    const normalizeCandidate = normalizeShuffleCandidate;
+    normalizeShuffleCandidate = function(raw) {
+        const entry = normalizeCandidate(raw);
+        if (entry && Number.isSafeInteger(raw.createdAt) && raw.createdAt > 0 && raw.createdAt <= 8640000000000000) {
+            entry.createdAt = raw.createdAt;
         }
-        byId(key + '-tools').querySelector('.b-close').onclick = () => openPanel('', true);
+        return entry;
+    };
+    const recordCandidate = recordShuffleCandidate;
+    recordShuffleCandidate = function() {
+        const previous = shuffleCandidates[0];
+        recordCandidate();
+        if (shuffleCandidates[0] && shuffleCandidates[0] !== previous) shuffleCandidates[0].createdAt = Date.now();
+    };
+    const methodName = item => item.isCheckerboard ? '市松' : 'シャッフル';
+    const recency = index => index === 0 ? '最新' : index + '回前';
+    const candidateDialog = byId('candidate-dialog');
+    const candidateList = byId('candidate-list');
+    const candidateOpener = byId('btn-open-candidates');
+    const candidateTime = new Intl.DateTimeFormat('ja-JP', {
+        month:'numeric', day:'numeric', hour:'2-digit', minute:'2-digit', second:'2-digit', hourCycle:'h23'
+    });
+    async function selectCandidate(index) {
+        if (isCalculating || exceptionMode || !shuffleCandidates[index]) return;
+        if (index === shuffleCandidateIndex && pendingHistoryShuffleMeta && previewAssignment) return;
+        if (panel) openPanel();
+        const restored = await restoreShuffleCandidate(index);
+        if (restored && phone.matches) {
+            main.scrollTop = 0;
+            byId('board-title').focus({preventScroll:true});
+        }
     }
+    for (const [id,step] of [['btn-candidate-older',1],['btn-candidate-newer',-1]]) {
+        byId(id).onclick = async event => {
+            const trigger = event.currentTarget;
+            const keyboard = !event.detail;
+            await selectCandidate(shuffleCandidateIndex + step);
+            if (keyboard && trigger.disabled && !phone.matches) {
+                one('.b-pager button:not(:disabled)')?.focus({preventScroll:true});
+            }
+        };
+    }
+    candidateOpener.onclick = () => {
+        if (isCalculating || exceptionMode || candidateDialog.open) return;
+        candidateList.replaceChildren();
+        if (!shuffleCandidates.length) {
+            const empty = document.createElement('p');
+            empty.textContent = 'シャッフル・市松で作った案が、ここに最大10件残ります。';
+            candidateList.append(empty);
+        }
+        shuffleCandidates.forEach((item,index) => {
+            const row = document.createElement('button');
+            row.type = 'button';
+            row.dataset.candidateIndex = index;
+            const current = index === shuffleCandidateIndex && !!pendingHistoryShuffleMeta && !!previewAssignment;
+            if (current) row.setAttribute('aria-current','true');
+            const title = document.createElement('strong');
+            title.textContent = recency(index) + '・' + methodName(item);
+            const description = document.createElement('small');
+            description.textContent = [item.createdAt && candidateTime.format(item.createdAt),
+                item.manuallyModified && '手直しあり', current && '表示中'].filter(Boolean).join('　');
+            row.append(icon(item.isCheckerboard ? 'Grid2x2' : 'Shuffle'), title, description,
+                icon(current ? 'Check' : 'ChevronRight'));
+            row.onclick = () => {
+                candidateDialog.close();
+                if (item === shuffleCandidates[index]) selectCandidate(index);
+            };
+            candidateList.append(row);
+        });
+        candidateDialog.showModal();
+        candidateList.scrollTop = 0;
+    };
+    candidateDialog.querySelector('.b-close').onclick = () => candidateDialog.close();
+    candidateDialog.addEventListener('keydown', e => {
+        if (e.key === 'Escape') e.stopPropagation();
+        if (e.key !== 'Tab') return;
+        const buttons = candidateDialog.querySelectorAll('button:not(:disabled)');
+        const first = buttons[0], last = buttons[buttons.length - 1];
+        if (document.activeElement === (e.shiftKey ? first : last)) {
+            e.preventDefault();
+            (e.shiftKey ? last : first).focus();
+        }
+    });
+    // Use the redesigned wording in existing, shared validation notices too.
+    const alertBoard = showAlert;
+    showAlert = function(message, ...args) {
+        return alertBoard(String(message ?? '').replaceAll('「座席を確定」','「この案で確定」'), ...args);
+    };
     function updateSetup() {
         const editing = body.classList.contains('editing-inactive-seats');
         const autoOpen = !phone.matches || main.dataset.board === 'setup';
         const visible = editing || (setupByClass.get(appData.currentClassId) ?? autoOpen);
         byId('settings-status-slot').hidden = !visible;
         expanded('btn-show-setup', visible);
-        for (const id of ['btn-show-setup','btn-open-layout','btn-settings-layout','btn-open-history']) {
+        for (const id of ['btn-show-setup','btn-settings-layout','btn-open-history','btn-open-candidates']) {
             byId(id).disabled = editing;
         }
-        byId('btn-open-layout').hidden = !phone.matches || editing;
         const end = byId('btn-end-inactive');
         if (document.activeElement === end && !editing && phone.matches) {
-            byId('btn-open-layout').focus({preventScroll:true});
+            byId('btn-board-zoom').focus({preventScroll:true});
         }
         end.hidden = !phone.matches || !editing;
     }
@@ -547,6 +634,7 @@
         const state = previewing ? 'draft' : placed ? 'confirmed' : 'setup';
         if (state !== main.dataset.board) {
             main.dataset.board = state;
+            updateDeskTitleDisplay();
             byId('settings-bottom').scrollTop = 0;
             // On phones, restoring from the pager or committing below the board
             // should reveal the result, not leave the class scrolled out of view.
@@ -562,34 +650,33 @@
         set('seat-balance', shortage>0 ? shortage + '席不足' : placed && !integrity ? '' : '全' + TOTAL_SEATS + '枠　使わない' + inactiveSeats.size + '枠');
         one('.b-gender-counts').hidden = !placed || !!integrity || shortage > 0;
         main.classList.toggle('b-shortage', shortage>0);
+        const activeCandidate = previewing && pendingHistoryShuffleMeta && shuffleCandidateIndex >= 0;
+        const method = activeCandidate ? methodName(pendingHistoryShuffleMeta)
+            : previewAssignment === sortPreview ? '番号順' : pendingHistoryMemoOnCommit === EXCEL_IMPORT_MEMO ? 'Excel' : '手動調整';
         if (problem || integrity) badge('seat-state', naming?'未保存の入力':invalid?'条件を確認':!count?'名簿なし':shortage>0 ? shortage + '席不足' : '配置を確認', 'error');
         else if (editing) badge('seat-state','空席設定中','warning');
-        else if (previewing) badge('seat-state','未確定','warning');
+        else if (previewing) badge('seat-state','未確定・' + method,'warning');
         else if (placed) badge('seat-state',byId('history-select').value !== '' ? '確定済み・履歴' : '確定済み','done');
         else badge('seat-state','未配置','neutral');
 
         const secondary = state !== 'setup';
-        const oldCandidates = shuffleCandidates.length > 0;
-        byId('candidate-panel').hidden = !previewing && !oldCandidates && !one('#candidate-panel .b-equal button:not(.is-action-hidden)');
-        one('.b-pager').hidden = !oldCandidates;
+        set('candidate-count', shuffleCandidates.length);
+        window.refreshSeatHistoryControls();
+        byId('candidate-panel').hidden = !previewing;
+        const arrows = activeCandidate && shuffleCandidates.length > 1;
+        for (const id of ['btn-candidate-older','btn-candidate-newer']) byId(id).hidden = !arrows;
+        set('candidate-heading', method);
+        const details = activeCandidate ? [recency(shuffleCandidateIndex),
+            pendingHistoryShuffleMeta.manuallyModified && '手直しあり'].filter(Boolean).join('・') : '未確定';
+        set('candidate-ordinal', details);
         const blocked = Boolean(problem);
         for (const button of byId('arrange-methods').querySelectorAll('button')) button.disabled = blocked;
         byId('btn-shuffle').classList.toggle('b-primary', !secondary && !blocked);
-        byId('board-foot').hidden = !secondary && !blocked;
-        let heading = oldCandidates ? '最近の候補' : '現在の配置';
-        if (previewing) {
-            if (pendingHistoryShuffleMeta) heading = pendingHistoryShuffleMeta.isCheckerboard ? '市松の候補' : 'シャッフル候補';
-            else heading = previewAssignment === sortPreview ? '番号順の候補' : '変更中の配置';
-        }
-        set('candidate-heading',heading);
-        set('candidate-ordinal',shuffleCandidateIndex < 0 ? 'シャッフル・市松' : '候補 ' + (shuffleCandidateIndex+1) + ' / ' + shuffleCandidates.length);
+        byId('board-foot').hidden = state !== 'confirmed' && !blocked && !integrity;
         byId('btn-trial-print').hidden = !previewing;
         byId('btn-board-print').hidden = state !== 'confirmed' || Boolean(problem || integrity);
         byId('btn-repair').hidden = !problem && !integrity;
         byId('btn-commit').hidden = Boolean(problem || integrity);
-        const showAdvice = previewing && !problem && !integrity;
-        byId('board-advice').hidden = !showAdvice;
-        if (showAdvice) label('board-advice','History','この候補を履歴に保存');
         if (pendingClassName()) label('btn-repair','Pencil','クラス名を確認');
         else if (invalid || naming || !count) label('btn-repair','UsersRound', invalid ? '配置条件を確認' : '名簿を開く');
         else if (shortage>0) label('btn-repair','LayoutGrid','座席数を変更');
@@ -631,7 +718,7 @@
     // state created by the first. Held keys also must not trigger a new action.
     // Landing on a different control after a panel slides away or a phone
     // scrolls back to the board is the same hazard as confirming on a double tap.
-    const movingTools = '#btn-end-inactive,#btn-edit-inactive,#btn-show-setup,#btn-open-layout,#btn-settings-layout,#btn-open-history,#settings-bottom .b-close';
+    const movingTools = '#btn-end-inactive,#btn-edit-inactive,#btn-show-setup,#btn-settings-layout,#btn-open-history,#btn-open-candidates,#candidate-dialog button,#seat-history-dialog button,#app-dialog button,#settings-bottom .b-close';
     let pointerAction = null;
     let touchStart = null;
     document.addEventListener('pointerdown', e => {
@@ -646,9 +733,13 @@
         const {x, y} = touchStart && now - touchStart.time < 520
             ? touchStart : {x:e.clientX, y:e.clientY};
         touchStart = null;
-        if (!e.detail) return;
+        if (!e.detail) {
+            // A deliberate keyboard activation starts a separate interaction.
+            if (e.isTrusted) pointerAction = null;
+            return;
+        }
         const tool = e.target.closest(movingTools);
-        const button = tool || e.target.closest('.b-foot button, #arrange-methods button, .print-toolbar-print');
+        const button = tool || e.target.closest('.b-foot button, .b-decision button, #arrange-methods button, .print-toolbar-print');
         // A short phone can scroll a seat under the tap when Commit reveals the result.
         const revealedSeat = pointerAction?.target.id === 'btn-commit' && e.target.closest('#seat-grid .seat');
         if (!button && !revealedSeat && !pointerAction?.tool) return;

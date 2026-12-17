@@ -6,8 +6,9 @@
 <title>SekiGae｜席替え・新デザイン</title>
 <link rel="stylesheet" href="styles.css?v=20261215-rules-flow">
 <link rel="stylesheet" href="redesign-storage.css?v=20261215-b1">
-<link rel="stylesheet" href="redesign.css?v=20261216-controls1">
+<link rel="stylesheet" href="redesign.css?v=20261217-plan-a1">
 <link rel="stylesheet" href="redesign-print.css?v=20261216-controls1">
+<link rel="stylesheet" href="redesign-history.css?v=20261217-plan-a1">
 <style id="print-page-orientation-style" media="print">
 @page { size: A4 landscape; margin: 10mm; }
 </style>
@@ -243,7 +244,7 @@
         </div>
         <div id="excel-import-step-3" class="excel-import-step" style="display:none;">
             <h2 style="border:none; font-size:1.35em; color: #2c3e50; margin-bottom: 8px;">配置プレビュー（3/3）</h2>
-            <p style="font-size:0.9em; color:#555; margin:0 0 12px 0; text-align:left;">内容を確認し、盤面へ反映してください。履歴への保存はメイン画面の「座席を確定」で行います。空席はグレー表示です。</p>
+            <p style="font-size:0.9em; color:#555; margin:0 0 12px 0; text-align:left;">内容を確認し、盤面へ反映してください。履歴への保存はメイン画面の「この案で確定」で行います。空席はグレー表示です。</p>
             <div id="excel-import-preview-grid"></div>
             <div class="excel-import-actions">
                 <button type="button" class="btn btn-outline" onclick="goExcelImportStep2FromPreview()">戻る（ステップ2へ）</button>
@@ -701,11 +702,8 @@
     <div class="b-title">
       <div class="b-caption"><h1 id="board-title" tabindex="-1">座席表</h1><span class="b-state" id="seat-state">未配置</span></div>
       <div class="b-row b-toolbar">
-        <button type="button" class="btn btn-outline" id="btn-main-view-toggle" onclick="toggleView()">教員視点</button>
         <button type="button" class="btn btn-outline" id="btn-board-zoom" aria-controls="seat-grid" aria-pressed="false" onclick="toggleBoardZoom()">拡大</button>
-        <button type="button" id="btn-open-layout" aria-controls="layout-tools" aria-expanded="false"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-TextCursorInput"/></svg>表示・書式</button>
         <button type="button" id="btn-end-inactive" aria-label="空席設定を終了" onclick="toggleInactiveSeatEdit()" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Check"/></svg>設定を終了</button>
-        <button type="button" id="btn-open-history" aria-controls="history-tools" aria-expanded="false" aria-label="履歴・Excel" title="履歴・Excel"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-History"/></svg><span>履歴</span></button>
       </div>
     </div>
     <div id="board-status" class="sr-only" role="status"></div>
@@ -737,28 +735,36 @@
         <button type="button" id="btn-checkerboard" aria-haspopup="dialog" onclick="openCheckerboardPatternModal()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 12h18M12 3v18"/><path fill="currentColor" stroke="none" d="M3 6q0-3 3-3h6v9H3zm9 6h9v6q0 3-3 3h-6z"/></svg>市松</button>
         <button type="button" id="btn-number-order" aria-haspopup="dialog" onclick="openSortModal()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ListOrdered"/></svg>番号順</button>
       </div>
+      <div id="compare-methods" role="group" aria-label="配置を見比べる">
+        <button type="button" id="btn-open-candidates" aria-haspopup="dialog" aria-controls="candidate-dialog"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-List"/></svg>最近の候補<span id="candidate-count">0</span></button>
+        <button type="button" id="btn-open-history" aria-haspopup="dialog" aria-controls="seat-history-dialog"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-History"/></svg>確定履歴<span id="history-count">0</span></button>
+      </div>
     </div>
     <div id="settings-bottom" class="b-scroller">
       <div id="settings-action-slot">
       <div id="main-action-controls" class="b-choices">
         <div id="candidate-panel" class="b-choices" hidden>
-          <h2 id="candidate-heading">シャッフル候補</h2>
-          <div class="b-pager" role="group" aria-label="最近のシャッフル・市松候補">
-            <button type="button" id="btn-candidate-older" aria-label="前の候補" onclick="navigateShuffleCandidate(1)" disabled><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ChevronLeft"/></svg></button>
-            <div><span id="candidate-ordinal"></span><output id="shuffle-candidate-status" aria-live="polite" aria-atomic="true">候補なし</output></div>
-            <button type="button" id="btn-candidate-newer" aria-label="次の候補" onclick="navigateShuffleCandidate(-1)" disabled><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+          <div class="b-pager" role="group" aria-label="表示中の案">
+            <button type="button" id="btn-candidate-older" aria-label="古い候補へ" disabled><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ChevronLeft"/></svg></button>
+            <div aria-live="polite" aria-atomic="true"><h2 id="candidate-heading"></h2><span id="candidate-ordinal"></span></div>
+            <button type="button" id="btn-candidate-newer" aria-label="新しい候補へ" disabled><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+          </div>
+          <div class="b-decision preview-action-buttons">
+            <button type="button" id="btn-cancel-preview" aria-label="案を取り消す（未確定の変更を破棄して元の配置に戻す）" class="b-quiet action-preview-button is-action-hidden" onclick="cancelPreview()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg>案を取り消す</button>
+            <button type="button" id="btn-commit" class="btn b-primary action-preview-button is-action-hidden" onclick="commitSeats()"><svg aria-hidden="true" focusable="false" class="b-icon" width="22" height="22" viewBox="0 0 24 24"><use href="#symbol-Check"/></svg>この案で確定</button>
           </div>
           <div class="b-row b-equal">
             <button type="button" class="action-preview-button is-action-hidden" id="btn-show-log" onclick="showLogModal()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-FileText"/></svg>詳細ログ</button>
-            <button type="button" class="action-preview-button is-action-hidden" id="btn-undo-manual-swap" onclick="undoLastManualSwap()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Undo2"/></svg>変更を戻す</button>
+            <button type="button" class="action-preview-button is-action-hidden" id="btn-undo-manual-swap" onclick="undoLastManualSwap()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Undo2"/></svg>1手戻す</button>
           </div>
           <button type="button" class="b-choice" id="btn-trial-print" aria-label="候補の印刷プレビュー" onclick="togglePrintMode()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Printer"/></svg>印刷プレビュー<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
         </div>
         <div class="b-board-settings">
-          <div class="b-settings-row">
-            <button type="button" id="btn-show-setup" aria-expanded="false" aria-controls="main-status-controls"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Settings2"/></svg>座席の設定<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+          <div class="b-settings-row" role="group" aria-label="座席表の見え方">
+            <button type="button" class="btn btn-outline" id="btn-main-view-toggle" onclick="toggleView()">教員視点</button>
             <button type="button" id="btn-settings-layout" aria-controls="layout-tools" aria-expanded="false"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-TextCursorInput"/></svg>表示・書式</button>
           </div>
+          <button type="button" id="btn-show-setup" aria-expanded="false" aria-controls="main-status-controls"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Settings2"/></svg>座席の設定<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
           <div id="settings-status-slot">
             <div id="main-status-controls" role="group" aria-labelledby="btn-show-setup">
               <div class="b-sizing">
@@ -844,16 +850,20 @@
         <small>色・書体は画面と印刷で共通</small>
       </section>
     </div>
-    <div class="b-foot preview-action-buttons" id="board-foot">
-      <button type="button" id="btn-cancel-preview" class="b-quiet action-preview-button is-action-hidden" onclick="cancelPreview()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg>候補をキャンセル</button>
-      <span class="b-footnote" id="board-advice" hidden></span>
-      <button type="button" id="btn-commit" class="btn b-primary action-preview-button is-action-hidden" onclick="commitSeats()"><svg aria-hidden="true" focusable="false" class="b-icon" width="22" height="22" viewBox="0 0 24 24"><use href="#symbol-Check"/></svg>座席を確定</button>
+    <div class="b-foot" id="board-foot">
       <button type="button" id="btn-board-print" class="btn b-primary" onclick="togglePrintMode()" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="22" height="22" viewBox="0 0 24 24"><use href="#symbol-Printer"/></svg>印刷プレビュー</button>
       <button type="button" id="btn-repair" class="btn b-primary" hidden></button>
     </div>
   </aside>
 </main>
 
+<dialog id="candidate-dialog" class="app-dialog no-print" aria-labelledby="candidate-title">
+  <div class="b-between">
+    <h2 id="candidate-title">最近の候補</h2>
+    <button type="button" class="b-close" aria-label="最近の候補を閉じる" autofocus><svg aria-hidden="true" focusable="false" class="b-icon" width="20" height="20" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button>
+  </div>
+  <div id="candidate-list"></div>
+</dialog>
 <dialog id="seat-gap-dialog" class="app-dialog no-print" aria-labelledby="seat-gap-heading">
   <div class="sg-head">
     <h2 id="seat-gap-heading">座席の間隔</h2>
@@ -874,12 +884,13 @@
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
 <script src="redesign-storage.js?v=20261215-b1"></script>
-<script src="redesign.js?v=20261216-controls1"></script>
+<script src="redesign.js?v=20261217-plan-a1"></script>
 <script src="redesign-print.js?v=20261216-controls1"></script>
 <script src="redesign-shuffle-score.js?v=20261216-grid1"></script>
 <script src="redesign-shuffle-sampling.js?v=20261215-sh1"></script>
 <script src="redesign-shuffle.js?v=20261215-sh1"></script>
 <script src="redesign-arrangement-dialogs.js?v=20261215-arrange1"></script>
+<script src="redesign-history.js?v=20261217-plan-a1"></script>
 </body>
 </html>
 <!-- SVG symbol notices:

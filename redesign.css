@@ -302,7 +302,7 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
 .b-placement { display:contents; }
 #arrange-methods {
     flex:none; display:grid; grid-template-columns:1.38fr .86fr 1fr; gap:8px;
-    margin-inline:var(--b-gutter); padding-block:14px; border-bottom:1px solid var(--b-line);
+    margin-inline:var(--b-gutter); padding-block:12px 0;
 }
 #arrange-methods button { min-height:48px; gap:5px; padding:6px 4px; font-size:14px; white-space:nowrap; }
 #arrange-methods button.b-primary:not(:disabled) {
@@ -310,6 +310,62 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
 }
 #arrange-methods button.b-primary:not(:disabled):hover { background:#0f519f; }
 #arrange-methods button.b-primary:focus-visible { outline:3px solid white; outline-offset:-6px; }
+/* Keep creation, comparison and the active draft together at all widths.
+   The two lists serve different purposes: candidates are not saved history. */
+#compare-methods, #candidate-panel .b-decision {
+    display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; min-width:0;
+}
+#compare-methods {
+    margin-inline:var(--b-gutter); padding:10px 0 12px; border-bottom:1px solid var(--b-line);
+}
+.redesign #compare-methods button {
+    min-height:44px; font-size:14px; padding-inline:5px; gap:5px; white-space:nowrap;
+}
+#compare-methods span {
+    display:inline-flex; justify-content:center; align-items:center; min-width:1.55em; padding:2px 4px;
+    border-radius:6px; background:var(--b-soft); color:#1454a1; font-size:13px;
+}
+#compare-methods #history-count { background:#e7f6ef; color:var(--b-good); }
+#candidate-panel .b-pager {
+    border-radius:10px; background:#f0f6fe; gap:6px; min-height:44px; padding:0;
+}
+.redesign #candidate-panel .b-pager h2 { color:var(--b-ink); font-size:15px; }
+.redesign #candidate-panel .b-pager button { min-height:44px; }
+#candidate-panel .b-decision { grid-template-columns:minmax(0,.85fr) minmax(0,1.15fr); }
+body.redesign #main-action-controls #candidate-panel .b-decision button {
+    grid-area:auto; min-height:46px; font-size:14px; gap:5px; padding:6px 4px;
+}
+body.redesign #main-action-controls #candidate-panel .b-decision #btn-commit {
+    background:var(--b-blue); border-color:var(--b-blue); color:white; box-shadow:0 2px 0 #0a4590;
+}
+body.redesign #main-action-controls #candidate-panel .b-decision #btn-commit:hover { background:#0f519f; }
+body.redesign #main-action-controls #candidate-panel .b-decision #btn-commit:focus-visible { outline:3px solid white; outline-offset:-6px; }
+body.redesign #main-action-controls #candidate-panel .b-decision #btn-cancel-preview { color:var(--b-sub); }
+#candidate-panel .b-decision:has(#btn-commit[hidden]) { grid-template-columns:1fr; }
+.redesign #main-action-controls #btn-show-setup { width:100%; margin-top:9px; min-height:44px; font-size:14px; }
+.redesign #main-action-controls #btn-show-setup[aria-expanded=true] {
+    background:#f5f8fc; color:var(--b-ink); border-color:var(--b-rule);
+}
+.redesign #candidate-dialog {
+    width:min(430px,calc(100vw - 24px)); border:1px solid var(--b-line); border-radius:16px; padding:16px;
+    max-height:calc(100dvh - 24px); color:var(--b-ink);
+}
+.redesign #candidate-dialog[open] { display:flex; flex-direction:column; gap:12px; }
+#candidate-dialog h2 { margin:0; padding:0; font-size:18px; color:var(--b-ink); }
+#candidate-dialog button {
+    color:var(--b-ink); background:white; font:inherit; min-height:44px; border-radius:9px;
+    border:1px solid var(--b-rule); cursor:pointer; display:grid; align-items:center; justify-items:start;
+}
+#candidate-dialog .b-close { width:44px; place-items:center; }
+#candidate-list { display:grid; grid-auto-rows:max-content; align-content:start; gap:8px; overflow:auto; padding:3px; overscroll-behavior:contain; }
+#candidate-list p { color:var(--b-sub); margin:4px 0 12px; line-height:1.65; }
+#candidate-list button { grid-template-columns:20px minmax(0,1fr) 18px; gap:3px 10px; padding:9px 12px; text-align:left; }
+#candidate-list button svg { grid-row:1/3; }
+#candidate-list button svg:last-child { grid-column:3; }
+#candidate-list small { font-size:13px; color:var(--b-sub); }
+#candidate-list small:empty { display:none; }
+#candidate-dialog button:hover,#candidate-list button[aria-current=true] { background:var(--b-soft); border-color:var(--b-blue); }
+#candidate-dialog button:focus-visible { outline:3px solid var(--b-blue); outline-offset:-3px; }
 /* The disclosure hides the dimensions and rules only, never the format entry. */
 .b-board-settings { min-width:0; }
 .b-settings-row, #main-status-controls, .b-sizing {
@@ -348,7 +404,8 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
 }
 .redesign .b-pager button:is(#btn-candidate-older,#btn-candidate-newer) { width:46px; padding:0; }
 .b-pager > div { text-align:center; font-size:15px; font-weight:600; color:var(--b-ink); }
-.b-pager #shuffle-candidate-status { display:block; font-size:12px; font-weight:500; color:var(--b-sub); }
+.b-pager > div { flex:1; }
+.b-pager #candidate-ordinal { font-size:13px; font-weight:500; color:var(--b-sub); }
 .b-equal:has(.is-action-hidden):not(:has(button:not(.is-action-hidden))) { display:none; }
 .redesign #main-action-controls .b-equal button { padding-inline:6px; font-size:14px; }
 .redesign #history-tools .history-extra-actions { display:grid; grid-template-columns:1fr; gap:8px; margin:0; }
@@ -451,7 +508,6 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign .b-foot { margin-inline:14px; }
     .redesign .b-scroller { padding-inline:14px; }
     .redesign #classroom { margin-inline:12px; padding-inline:11px; }
-    .redesign #btn-open-history span { display:none; }
 }
 @media (min-width:761px) {
     body.redesign.ui-layout-portrait :is(#tab-main,#tab-students).b-work.active {
@@ -492,7 +548,7 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     }
     .redesign.ui-layout-portrait .b-work .b-paste-only.b-choices :is(h2,#roster-columns,hr,#redesign-copy-start) { grid-column:1/-1; }
     body.redesign.ui-layout-portrait #tab-main.b-work.active {
-        grid-template-rows:minmax(0,1fr) clamp(260px,24vh,282px) 60px;
+        grid-template-rows:minmax(0,1fr) clamp(294px,24vh,310px) 60px;
     }
     .redesign.ui-layout-portrait #settings-bottom { margin-block:12px; }
     /* Keep the original board and placement area. Divide the remaining rail
@@ -503,19 +559,25 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign.ui-layout-portrait #candidate-panel {
         padding-right:16px; border-right:1px solid var(--b-line); min-height:211px; gap:10px;
     }
-    .redesign.ui-layout-portrait #candidate-heading { min-height:34px; display:flex; align-items:center; }
     .redesign.ui-layout-portrait #btn-trial-print { font-size:14px; }
-    .redesign.ui-layout-portrait #main-status-controls button[onclick="resetPlacement()"] { min-height:46px; margin-top:4px; }
-    .redesign.ui-layout-portrait #candidate-panel[hidden] + .b-board-settings #main-status-controls { margin-top:14px; gap:14px; }
     .redesign.ui-layout-landscape #settings-bottom { padding-block:8px; }
     .redesign.ui-layout-landscape #main-action-controls, .redesign.ui-layout-landscape #candidate-panel { gap:8px; }
     .redesign.ui-layout-landscape #main-status-controls { gap:8px; margin-top:8px; }
-    .redesign.ui-layout-portrait .b-placement { display:block; grid-area:2/1; width:235px; margin:17px; }
-    .redesign.ui-layout-portrait .b-placement .b-summary { width:auto; margin:0; }
+    .redesign.ui-layout-portrait .b-placement { display:block; grid-area:2/1; width:235px; margin:14px 17px; }
+    .redesign.ui-layout-portrait .b-placement .b-summary { width:auto; margin:0; padding:0; gap:8px; }
     .redesign.ui-layout-portrait #arrange-methods {
-        grid-template-columns:1fr 1fr; margin:15px 0 0; padding:12px 0 0; border-top:1px solid var(--b-line); border-bottom:none;
+        grid-template-columns:1fr 1fr; margin:10px 0 0; padding:10px 0 0; border-top:1px solid var(--b-line); border-bottom:none;
     }
     .redesign.ui-layout-portrait #arrange-methods button { min-height:45px; }
+    .redesign.ui-layout-portrait #compare-methods { margin-inline:0; border:0; padding:8px 0 0; }
+    .redesign.ui-layout-portrait #compare-methods button { font-size:13px; gap:3px; }
+    .redesign.ui-layout-portrait #compare-methods button svg { display:none; }
+    .redesign.ui-layout-portrait #main-status-controls button[onclick="resetPlacement()"] { min-height:42px; margin-top:0; }
+    .redesign.ui-layout-portrait #candidate-panel .b-decision button svg { display:none; }
+    .redesign.ui-layout-portrait #candidate-panel .b-decision { grid-template-columns:1fr 1fr; }
+    body.redesign.ui-layout-portrait #main-action-controls #candidate-panel .b-decision button {
+        white-space:normal; text-wrap:balance; padding-inline:2px; font-size:13px;
+    }
     .redesign.ui-layout-portrait #btn-shuffle { grid-column:1/-1; }
     /* Before any placement there is no footer action. Give that space back to settings. */
     .redesign.ui-layout-portrait #tab-main:has(#board-foot[hidden]) :is(.b-scroller,.b-placement),
@@ -554,37 +616,6 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign.ui-layout-portrait #main-action-controls .b-settings-row button,
     .redesign.ui-layout-portrait #main-status-controls button.b-choice { font-size:13px; gap:4px; padding-inline:5px; }
 }
-@media (min-width:761px) and (max-height:899px) {
-    /* The compact candidate header shares a row with the arrows. Reserve
-       the row for print and the log only if neither hides an Undo action. */
-    .redesign.ui-layout-landscape #candidate-panel:has(.b-pager:not([hidden])) {
-        display:grid; grid-template-columns:minmax(0,.87fr) minmax(0,1.13fr);
-    }
-    .redesign.ui-layout-landscape #candidate-panel:has(.b-pager:not([hidden])) #candidate-heading {
-        grid-area:1/1/2/3; align-self:start; justify-self:center; text-align:center; margin:3px 54px 0;
-        font-size:14px; line-height:1.3; color:var(--b-ink); pointer-events:none;
-    }
-    .redesign.ui-layout-landscape #candidate-panel .b-pager { grid-area:1/1/2/3; gap:8px; }
-    .redesign.ui-layout-landscape #candidate-panel .b-pager > div {
-        display:flex; flex-wrap:wrap; justify-content:center; gap:0 7px; padding-top:20px; font-size:12px;
-    }
-    .redesign.ui-layout-landscape #candidate-panel .b-pager button { min-height:44px; flex:none; }
-    .redesign.ui-layout-landscape #candidate-panel .b-equal:not(:has(.is-action-hidden)),
-    .redesign.ui-layout-landscape #candidate-panel:has(#btn-trial-print[hidden]) .b-equal,
-    .redesign.ui-layout-landscape #candidate-panel:not(:has(.b-equal .is-action-hidden)) #btn-trial-print,
-    .redesign.ui-layout-landscape #candidate-panel:not(:has(.b-equal button:not(.is-action-hidden))) #btn-trial-print { grid-column:1/-1; }
-    .redesign.ui-layout-landscape #candidate-panel .b-equal button,
-    .redesign.ui-layout-landscape #candidate-panel #btn-trial-print {
-        font-size:14px; justify-content:center; padding-inline:5px; min-height:44px;
-    }
-    .redesign.ui-layout-landscape #btn-trial-print svg:last-child { display:none; }
-    .redesign.ui-layout-landscape #tab-main #board-foot:has(#board-advice:not([hidden])) {
-        display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; margin-bottom:12px; padding-top:9px;
-    }
-    .redesign.ui-layout-landscape #board-foot #board-advice { grid-area:2/1/3/3; font-size:12px; }
-    body.redesign.ui-layout-landscape #board-foot #btn-cancel-preview { grid-area:1/1; padding-inline:3px; font-size:13px; }
-    body.redesign.ui-layout-landscape #board-foot #btn-commit { grid-area:1/2; min-height:48px; font-size:15px; padding-inline:3px; }
-}
 @media (min-width:761px) and (max-width:1023px) {
     /* Narrow landscape: avoid inaccessible shrinking on split laptop windows. */
     body.redesign.ui-layout-landscape :is(#tab-main,#tab-students).b-work.active { grid-template-columns:minmax(0,1fr) 285px; padding:10px; gap:10px; }
@@ -594,7 +625,7 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign.ui-layout-landscape .b-choices button { font-size:14px; }
     .redesign.ui-layout-landscape .b-scroller .b-sizing button { padding-inline:6px !important; }
     .redesign.ui-layout-landscape .b-summary { margin:0 10px; }
-    .redesign.ui-layout-landscape #arrange-methods { margin-inline:10px; }
+    .redesign.ui-layout-landscape :is(#arrange-methods,#compare-methods) { margin-inline:10px; }
     .redesign.ui-layout-landscape #arrange-methods button { flex-direction:column; min-height:56px; }
     .redesign.ui-layout-landscape .b-summary > div:nth-child(2) { padding-left:14px; }
     .redesign.ui-layout-landscape .b-paste-frame:not(.has-text) .b-columns span { padding:0 4px; font-size:12px; }
@@ -617,7 +648,7 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
 }
 @media (max-height:780px) and (min-width:761px) {
     .redesign .b-summary { padding-block:12px; }
-    .redesign.ui-layout-landscape #arrange-methods { padding-block:9px; }
+    .redesign.ui-layout-landscape #arrange-methods { padding-block:9px 0; }
     .redesign .b-scroller { padding-block:10px; }
     .redesign .b-foot { padding-top:9px; gap:8px; margin-bottom:12px; }
     .redesign .b-title { min-height:62px; }
@@ -625,11 +656,42 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign #classroom .seat-grid#seat-grid { --b-track-y:2px; --b-track-x:3px; }
     .redesign .b-choices { gap:8px; }
 }
+@media (min-width:761px) and (max-height:849px) {
+    .redesign.ui-layout-landscape #tab-main .b-summary {
+        padding:8px 0; gap:4px 8px;
+    }
+    .redesign.ui-layout-landscape #tab-main .b-summary strong { font-size:20px; }
+    .redesign.ui-layout-landscape #tab-main .b-summary > div:not(.b-subcounts) > span { margin-bottom:2px; font-size:13px; }
+    .redesign.ui-layout-landscape #tab-main #compare-methods { padding-block:8px; }
+    .redesign.ui-layout-landscape #tab-main #candidate-panel {
+        display:grid; grid-template-columns: minmax(0, .86fr) minmax(0, 1.14fr); gap:8px;
+    }
+    .redesign.ui-layout-landscape #tab-main #candidate-panel :is(.b-pager,.b-decision),
+    .redesign.ui-layout-landscape #tab-main #candidate-panel .b-equal:not(:has(.is-action-hidden)),
+    .redesign.ui-layout-landscape #tab-main #candidate-panel:not(:has(.b-equal button:not(.is-action-hidden))) #btn-trial-print,
+    .redesign.ui-layout-landscape #tab-main #candidate-panel:not(:has(.b-equal .is-action-hidden)) #btn-trial-print { grid-column:1/-1; }
+    .redesign.ui-layout-landscape #candidate-panel #btn-trial-print { font-size:14px; padding-inline:4px; justify-content:center; }
+    .redesign.ui-layout-landscape #btn-trial-print svg:last-child { display:none; }
+}
+@media (min-width:1024px) and (max-height:780px) {
+    /* Fit one complete draft, including all settings, on a 720p laptop. */
+    .redesign.ui-layout-landscape #tab-main .b-summary {
+        grid-template-columns:1.25fr 1fr; gap:2px 6px; padding:5px 0;
+    }
+    .redesign.ui-layout-landscape #tab-main .b-summary > div:not(.b-subcounts) {
+        display:flex; align-items:center; padding-left:5px;
+    }
+    .redesign.ui-layout-landscape #tab-main .b-summary > div:not(.b-subcounts) > span { margin:0 6px 0 0; }
+    .redesign.ui-layout-landscape #tab-main .b-summary svg { display:none; }
+    .redesign.ui-layout-landscape #tab-main .b-summary strong { font-size:18px; }
+    .redesign.ui-layout-landscape #tab-main #arrange-methods button { min-height:44px; }
+    .redesign.ui-layout-landscape #tab-main .b-sizing button:is(#btn-seat-size,#btn-seat-gaps) { min-height:46px; padding-block:3px; }
+}
 @media (max-height:670px) and (min-width:761px) {
     body.redesign :is(#tab-main,#tab-students).b-work.active { overflow:auto; }
     .redesign .b-tools { min-height:380px; }
     .redesign .b-surface { min-height:380px; }
-    body.redesign.ui-layout-portrait :is(#tab-main,#tab-students).b-work.active { grid-template-rows:390px 260px 60px; }
+    body.redesign.ui-layout-portrait :is(#tab-main,#tab-students).b-work.active { grid-template-rows:390px 294px 60px; }
 }
 @media (max-width:760px) {
     :root { --b-header-h:auto; }
@@ -661,7 +723,12 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign .b-work .b-tools::before { display:none; }
     .redesign .b-work .b-tools .b-summary { flex:none; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); align-content:start; width:auto; padding:14px 0; margin:0 14px; border-bottom:1px solid var(--b-line); }
     .redesign .b-summary strong { font-size:23px; }
-    #arrange-methods { order:-2; margin-inline:13px; padding:13px 0; }
+    #arrange-methods { order:-3; margin-inline:13px; padding:13px 0 0; }
+    #compare-methods { order:-2; margin-inline:13px; }
+    .redesign #tab-main .b-tools .b-summary { order:2; border-top:1px solid var(--b-line); border-bottom:none; }
+    .redesign #tab-main .b-title { flex-wrap:nowrap; }
+    .redesign #tab-main .b-caption { flex-wrap:wrap; }
+    .redesign #tab-main .b-toolbar { flex:none; }
     .redesign:is(.ui-layout-portrait,.ui-layout-landscape) #arrange-methods button { font-size:15px; }
     .redesign .b-work .b-scroller { flex:none; height:auto; padding:13px; border:0; margin:0; overflow:visible; }
     .redesign .b-work .b-tools .b-foot { display:flex; flex-direction:column; align-items:stretch; margin:0 13px 13px; padding:11px 0 0; border-top:1px solid var(--b-line); gap:9px; }
@@ -673,10 +740,6 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     .redesign #tab-students .b-tools .b-foot:has(:is(#btn-roster-import,#btn-continue-draft):not([hidden])) {
         order:-1; padding:13px 0; margin:0 13px; border-top:none; border-bottom:1px solid var(--b-line);
     }
-    .redesign #tab-main .b-tools .b-foot:has(#board-advice:not([hidden])) { display:grid; grid-template-columns:1fr 1fr; }
-    .redesign #tab-main .b-tools #board-advice { grid-column:1/-1; grid-row:2; font-size:12px; }
-    .redesign #tab-main .b-tools #btn-cancel-preview { grid-area:1/1; font-size:13px !important; white-space:normal; }
-    .redesign #tab-main .b-tools #btn-commit { grid-area:1/2; }
     .redesign .b-title { min-height:0; padding:11px; gap:9px; flex-wrap:wrap; align-items:center; }
     .redesign .b-caption { gap:8px; }
     .redesign .b-title h1 { font-size:18px; }
@@ -721,7 +784,7 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
     }
 }
 @media (max-width:400px) {
-    .redesign #btn-main-view-toggle .b-icon,.redesign #btn-board-zoom .b-icon { display:none; }
+    .redesign #btn-board-zoom .b-icon { display:none; }
     .redesign .b-toolbar button:is([type=button]) { padding-inline:7px; }
     .redesign .b-popover .class-name-fields { grid-template-columns:minmax(0,1fr); }
     .redesign .b-popover .b-between { gap:8px; }

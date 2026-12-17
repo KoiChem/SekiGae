@@ -42,6 +42,7 @@ async function check(browser, width, height) {
             const node = id => document.getElementById(id);
             return {
                 buttons:[...node('arrange-methods').querySelectorAll('button')].map(box),
+                compare:[...node('compare-methods').querySelectorAll('button')].map(box),
                 active:[...document.querySelectorAll('#tab-main .b-primary:not(:disabled)')].filter(b => b.getClientRects().length).map(b => b.id),
                 board:box(node('seat-grid')), desk:box(node('desk-class-title')), panel:box(document.querySelector('#tab-main .b-surface')),
                 overflow:document.documentElement.scrollWidth - innerWidth
@@ -62,6 +63,12 @@ async function check(browser, width, height) {
                 assert.ok(gap >= 7.99, 'Adjacent controls are separated');
             }
         }
+        const [recent, history] = snapshot.compare;
+        assert.ok(recent.y === history.y && history.x - recent.x - recent.w >= 7.99);
+        for (const b of snapshot.compare) assert.ok(b.h >= 44 && b.overflow <= 1, JSON.stringify(b));
+        const lastMethod = buttons[2];
+        assert.ok(recent.y - lastMethod.y - lastMethod.h >= 7.99 && recent.y - lastMethod.y - lastMethod.h <= 36,
+            'Comparison always immediately follows the creation controls');
         if (portraitPC) {
             assert.equal(buttons[1].y,buttons[2].y);
             assert.ok(board.h > height * .31 && desk.y + desk.h <= panel.y + panel.h);
@@ -85,7 +92,8 @@ async function check(browser, width, height) {
     await page.waitForFunction(() => histories.length === 1);
     assert.deepEqual(await capture('confirmed','btn-board-print'),setup);
     if (width === 390) {
-        await activate('#btn-candidate-older');
+        await activate('#btn-open-candidates');
+        await activate('#candidate-list [data-candidate-index="0"]');
         await page.waitForFunction(() => previewAssignment && pendingHistoryShuffleMeta);
         assert.equal(await page.locator('#tab-main').evaluate(el => el.scrollTop), 0);
         await activate('#btn-commit');

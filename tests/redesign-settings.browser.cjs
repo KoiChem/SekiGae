@@ -23,9 +23,10 @@ async function check(browser, width, height) {
     const checkSettings = async open => {
         assert.ok(await fold.isVisible() && await sheet.isVisible(), 'Independent settings and format controls');
         assert.equal(await fold.getAttribute('aria-expanded'), String(open));
-        assert.equal(await btn('btn-open-layout').isVisible(), phone);
+        assert.equal(await btn('btn-open-layout').count(), 0, 'One consistent entry for format settings');
         assert.equal(await btn('main-status-controls').isVisible(), open);
-        const [a,b] = await Promise.all([fold.boundingBox(),sheet.boundingBox()]);
+        const [a,b,c] = await Promise.all([btn('btn-main-view-toggle').boundingBox(),sheet.boundingBox(),fold.boundingBox()]);
+        assert.ok(c.height >= 44 && c.y - b.y - b.height >= 7.99);
         assert.ok(Math.abs(a.y-b.y) < 1 && b.x-a.x-a.width >= 7.99 && a.height >= 44 && b.height >= 44);
         if (open) {
             const controls = ['btn-seat-size','btn-seat-gaps','btn-edit-inactive','btn-board-rules'];
@@ -68,7 +69,7 @@ async function check(browser, width, height) {
     if (!phone) {
         assert.ok(await btn('settings-bottom').evaluate(s => s.scrollHeight - s.clientHeight <= 1),
             'All draft options visible without rail scrolling at '+width);
-    } else await checkPanel('btn-open-layout');
+    } else await checkPanel('btn-settings-layout');
     await activate('btn-show-setup');
     await checkSettings(phone);
     await checkPanel('btn-settings-layout');
@@ -88,7 +89,8 @@ async function check(browser, width, height) {
     if (phone) {
         assert.equal(await btn('tab-main').evaluate(el => el.scrollTop),0);
         const box = await btn('btn-end-inactive').boundingBox();
-        assert.equal(box.y, (await btn('btn-open-history').boundingBox()).y, 'Ending vacancy keeps the phone toolbar in one row');
+        const zoom = await btn('btn-board-zoom').boundingBox();
+        assert.ok(Math.abs(box.y + box.height/2 - zoom.y - zoom.height/2) < 1, 'Ending vacancy keeps the phone toolbar in one row');
         const tap = () => page.touchscreen.tap(box.x+box.width/2, box.y+box.height/2);
         await tap();
         await page.waitForTimeout(65);
@@ -96,7 +98,7 @@ async function check(browser, width, height) {
         assert.ok(!(await btn('layout-tools').isVisible()), 'A second tap on End must not open formatting');
         await activate('btn-edit-inactive');
         await page.keyboard.press('Escape');
-        assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-open-layout', 'Escape restores a visible target');
+        assert.equal(await page.evaluate(() => document.activeElement.id), 'btn-board-zoom', 'Escape restores a visible target');
     } else await page.keyboard.press('Escape');
     assert.equal(await btn('btn-edit-inactive').getAttribute('aria-pressed'),'false');
     assert.ok(await sheet.isEnabled() && await fold.isEnabled());
