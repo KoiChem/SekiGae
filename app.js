@@ -4088,6 +4088,7 @@ function openColorPalette(index) {
     activeColorPaletteTarget = index;
     mainColorPaletteRestoreTarget = anchor;
     panel.setAttribute('role', 'dialog');
+    panel.classList.remove('editing-color');
     panel.setAttribute('aria-label', `色${index}を選択`);
     panel.innerHTML = `<div class="main-color-palette-grid">${COLOR_PALETTE_PRESET.map(color => `<button type="button" class="color-palette-chip" data-color="${color}" style="background:${color}" aria-label="${color.toUpperCase()}"></button>`).join('')}</div><div class="main-color-palette-footer"><output>${getColorInput(index)?.value.toUpperCase() || ''}</output><button type="button" class="btn btn-outline color-palette-other">その他</button></div>`;
     panel.style.display = 'block';
@@ -4096,7 +4097,7 @@ function openColorPalette(index) {
     panel.querySelectorAll('.color-palette-chip').forEach(btn => {
         btn.addEventListener('click', () => applyColorToIndex(index, btn.dataset.color));
     });
-    panel.querySelector('.color-palette-other')?.addEventListener('click', () => openNativeColorPicker(index));
+    panel.querySelector('.color-palette-other')?.addEventListener('click', () => editPaletteColor(panel, anchor, index, color => applyColorToIndex(index, color)));
     panel.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); closeColorPalette(true); } }, { once: true });
     const selected = [...panel.querySelectorAll('.color-palette-chip')].find(button => button.dataset.color.toUpperCase() === getColorInput(index)?.value.toUpperCase());
     (selected || panel.querySelector('.color-palette-chip'))?.focus();
@@ -4125,6 +4126,48 @@ function positionColorPalette(panel, anchor) {
     const above = anchorRect.top - height - gap;
     const limit = window.innerHeight - height - margin;
     panel.style.top = Math.max(margin, below <= limit ? below : Math.min(above, limit)) + 'px';
+}
+
+function editPaletteColor(panel, anchor, index, apply) {
+    if (!REDESIGN_GRID) {
+        if (panel.id === 'ps-color-palette') closePrintColorPalette();
+        openNativeColorPicker(index);
+        return;
+    }
+    const editor = document.createElement('div');
+    editor.className = 'custom-color-editor';
+    editor.innerHTML = `<div><input type="color" aria-label="端末の色選択"><strong></strong></div>
+        ${['赤','緑','青'].map(label => `<label>${label}<input type="range" min="0" max="255"><output></output></label>`).join('')}
+        <div><button type="button" class="btn btn-outline">戻る</button><button type="button" class="btn btn-primary">適用</button></div>`;
+    const preview = editor.querySelector('input[type=color]');
+    const sliders = [...editor.querySelectorAll('input[type=range]')];
+    const [back, confirm] = editor.querySelectorAll('button');
+    function renderColor() {
+        editor.querySelector('strong').textContent = preview.value.toUpperCase();
+        sliders.forEach((slider, i) => {
+            slider.value = parseInt(preview.value.slice(1+i*2,3+i*2),16);
+            slider.nextElementSibling.value = slider.value;
+        });
+    }
+    preview.value = getColorInput(index).value;
+    renderColor();
+    preview.oninput = renderColor;
+    sliders.forEach(slider => slider.oninput = () => {
+        preview.value = '#' + sliders.map(s => Number(s.value).toString(16).padStart(2,'0')).join('');
+        renderColor();
+    });
+    panel.classList.add('editing-color');
+    panel.append(editor);
+    positionColorPalette(panel, anchor);
+    sliders[0].focus({preventScroll:true});
+    back.onclick = event => {
+        event.stopPropagation();
+        editor.remove();
+        panel.classList.remove('editing-color');
+        positionColorPalette(panel, anchor);
+        panel.querySelector('.color-palette-other').focus({preventScroll:true});
+    };
+    confirm.onclick = () => apply(preview.value);
 }
 
 function openNativeColorPicker(index) {
@@ -4313,6 +4356,7 @@ function openPrintColorPalette(index, anchor) {
     printPaletteRestoreTarget = anchor;
     palette.dataset.index = String(index);
     palette.setAttribute('role', 'dialog');
+    palette.classList.remove('editing-color');
     palette.setAttribute('aria-label', `色${index}を選択`);
     palette.innerHTML = `<div class="print-color-palette-grid">${COLOR_PALETTE_PRESET.map(color => `<button type="button" class="color-palette-chip" data-color="${color}" style="background:${color}" aria-label="${color.toUpperCase()}"></button>`).join('')}</div><div class="print-color-palette-footer"><output>${getColorInput(index)?.value.toUpperCase() || ''}</output><button type="button" class="btn btn-outline color-palette-other" data-color-index="${index}">その他</button></div>`;
     palette.hidden = false;
@@ -4324,8 +4368,10 @@ function openPrintColorPalette(index, anchor) {
         closePrintColorPalette();
     }));
     palette.querySelector('.color-palette-other')?.addEventListener('click', () => {
-        closePrintColorPalette();
-        openNativeColorPicker(index);
+        editPaletteColor(palette, anchor, index, color => {
+            commitPrintSettingsMutation(settings => { settings.colors[`c${index}`] = color; });
+            closePrintColorPalette();
+        });
     });
     palette.addEventListener('keydown', event => { if (event.key === 'Escape') { event.preventDefault(); closePrintColorPalette(true); } }, { once: true });
     const selected = [...palette.querySelectorAll('.color-palette-chip')].find(button => button.dataset.color.toUpperCase() === getColorInput(index)?.value.toUpperCase());
