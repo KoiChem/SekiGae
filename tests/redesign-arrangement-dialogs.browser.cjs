@@ -87,7 +87,7 @@ const { chromium, webkit } = require('playwright');
         await order.locator('[name="sort-pattern"][value="s"]').check();
         await doubleTap(order.locator('[onclick="executeSort()"]'));
         assert.ok(await page.evaluate(() => manualMoveSourceIdx === null &&
-            document.querySelector('#alert-box').textContent.includes('番号順の候補')), 'A repeated tap must not operate the exposed seat board');
+            document.querySelector('#alert-box').textContent.includes('番号順に並べました')), 'A repeated tap must not operate the exposed seat board');
         await focused(page.locator('#board-title'));
         assert.ok(await page.evaluate(() => previewAssignment === sortPreview && previewAssignment[5].id === '01' &&
             previewAssignment[6].id === '07' && !previewAssignment[36] && !previewAssignment[41] &&
@@ -158,7 +158,7 @@ const { chromium, webkit } = require('playwright');
         await pattern.locator('[onclick="cancelCheckerboardPattern()"]').click();
         assert.ok(await page.evaluate(() => document.body.classList.contains('editing-inactive-seats') &&
             document.getElementById('btn-edit-inactive').getAttribute('aria-pressed') === 'true' &&
-            document.getElementById('seat-state').textContent.includes('空席設定中')));
+            document.getElementById('seat-state').textContent.includes('使わない席を選択中')));
         assert.deepEqual(errors,[]);
         console.log('PASS: '+browser.browserType().name()+' arrangement dialogs, orientation, undo safety, exception cancel/finish and log ownership.');
     } finally { await browser.close(); }

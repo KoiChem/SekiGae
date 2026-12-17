@@ -30,7 +30,8 @@
     const originalPrintError = getPrintError;
     getPrintError = function () {
         const error = originalPrintError();
-        if (error) return error.replace('「名簿管理」でクラス名を保存','「クラス管理」でクラス名を保存');
+        if (error) return error.replace('「名簿管理」でクラス名を保存','「クラス管理」でクラス名を保存')
+            .replaceAll('「名簿管理」','「名簿」').replaceAll('「座席表・設定」','「座席表」');
         if (previewAssignment && previewAssignment === sortPreview && !validateSortAssignment(previewAssignment)) {
             return '番号順の配置が必須ルールを満たしません。配置し直してから印刷してください。';
         }
@@ -156,7 +157,7 @@
             target.scrollIntoView({block: 'nearest'});
         } else if (compact.matches) {
             // 試しに間隔・書式を開いた直後、紙面を飛ばさず最初の設定を見せる。
-            const first = target === gapClose ? gapList.querySelector('button') : byId('ps-print-id');
+            const first = target === gapClose ? gapList.querySelector('button') : byId('ps-color-swatch-1');
             const action = (first ?? target).getBoundingClientRect();
             const paper = root.getBoundingClientRect();
             const stageTop = stage.getBoundingClientRect().top;
@@ -179,13 +180,15 @@
             <div class="sg-map"></div><span class="sg-desk">教卓</span>
         </div>
         <div class="sg-actions">
-            <div class="sg-axes"></div>
-            <div class="sg-target"><strong aria-live="polite"></strong><span>印刷時の幅</span></div>
-            <div class="sg-widths" role="group" aria-label="印刷時の幅">
-                ${[1,3,5].map(value => `<button type="button" class="sg-width" data-mm="${value}">
-                    <i aria-hidden="true" style="--sg-example:${value*2}px"></i>${value} mm</button>`).join('')}
+            <div class="sg-picker">
+                <div class="sg-target"><strong aria-live="polite"></strong><span>印刷時の幅</span></div>
+                <div class="sg-widths" role="group" aria-label="印刷時の幅">
+                    ${[1,3,5].map(value => `<button type="button" class="sg-width" data-mm="${value}">
+                        <i aria-hidden="true" style="--sg-example:${value*2}px"></i>${value} mm</button>`).join('')}
+                </div>
+                <p class="sg-error" role="alert" hidden></p>
             </div>
-            <p class="sg-error" role="alert" hidden></p>
+            <div class="sg-axes"></div>
         </div>`;
     const room = editor.querySelector('.sg-room');
     const map = editor.querySelector('.sg-map');
@@ -286,12 +289,11 @@
             button.setAttribute('aria-label',`${gapName(a,i)}、印刷時 ${mm} mm`);
             button.querySelector('small').textContent = mm + ' mm';
         }
-        // Only move this strip: do not scroll the paper, board or other axis.
-        const strip = active.parentElement;
-        const rect = active.getBoundingClientRect();
-        const area = strip.getBoundingClientRect();
-        if (rect.left < area.left) strip.scrollLeft += rect.left-area.left;
-        if (rect.right > area.right) strip.scrollLeft += rect.right-area.right;
+        if (mode()) {
+            for (const wedge of root.querySelectorAll('.print-gap-button')) {
+                wedge.classList.toggle('sg-current', wedge.dataset.axis === axis && Number(wedge.dataset.index) === index);
+            }
+        }
         editor.dataset.axis = axis;
         target.textContent = gapName(axis,index);
         for (const button of editor.querySelectorAll('.sg-width')) {
@@ -414,7 +416,10 @@
         const girls = currentStudents.filter(s => s.gender === '女').length;
         byId('bp-gender').textContent = boys || girls ? `男子 ${boys}名　女子 ${girls}名` : '';
         byId('btn-print-view-toggle').innerHTML = action('ArrowDownUp', '視点', getPrintStudentView() ? '生徒視点' : '教員視点');
-        byId('btn-print-inactive-toggle').innerHTML = action('SquareDashed', '空席', printInactiveMode === 'frame' ? '枠表示' : '非表示');
+        const inactive = byId('btn-print-inactive-toggle');
+        const frames = printInactiveMode === 'frame';
+        inactive.innerHTML = action('SquareDashed', '使わない席', frames ? '枠のみ' : '非表示');
+        inactive.setAttribute('aria-label', frames ? '使わない席は枠のみ。非表示に切り替えます' : '使わない席は非表示。枠のみに切り替えます');
         summary.innerHTML = icon('FileText', 15) + (printOrientation === 'portrait' ? 'A4縦' : 'A4横') + '　1ページ';
         gapButton.disabled = !root.querySelector('.print-gap-button');
         if (!gaps.hidden) syncGapList();

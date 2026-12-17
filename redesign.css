@@ -179,6 +179,19 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
 .b-paste-frame > .b-columns span { line-height:43px; }
 .b-columns span:not(:last-child) { border-right:1px solid var(--b-line); }
 .b-paste-frame > .b-columns span:nth-child(-n+2) { color:#144e96; background:#e5f0ff; }
+.b-import-check {
+    order:-1; flex:none; display:flex; align-items:center; flex-wrap:wrap; gap:6px 12px;
+    background:#fff5dd; color:#77400b; padding:7px 12px; font-size:13px; line-height:1.45;
+}
+.b-import-check strong { margin-right:auto; }
+.b-import-check label:not([hidden]) {
+    display:flex; align-items:center; gap:6px; padding:5px 8px; border:1px solid #c3a16c;
+    background:white; border-radius:8px; min-height:36px; cursor:pointer;
+}
+.b-import-check input { margin:0; width:17px; height:17px; accent-color:var(--b-blue); }
+.b-import-check label:has(:checked) { color:var(--b-blue); border-color:currentColor; background:var(--b-soft); }
+#paste-preview.mark-heading .b-columns:first-child span,
+#paste-preview.mark-gender .b-columns span:nth-child(3):not(:empty) { background:#ffebbf; color:#703807; }
 .b-paste-frame.raw > .b-columns { display:none; }
 .b-paste-input { position:relative; }
 .b-paste-input #import-tsv {
@@ -380,6 +393,12 @@ body.redesign #main-action-controls #candidate-panel .b-decision #btn-cancel-pre
 #main-status-controls #btn-edit-inactive { padding-inline:6px; white-space:normal; }
 #main-status-controls #btn-edit-inactive[aria-pressed=true] > svg { display:none; }
 #main-status-controls #btn-edit-inactive small { white-space:nowrap; }
+#main-status-controls #btn-edit-inactive[aria-pressed=true] small { color:inherit; }
+#main-status-controls { container-type:inline-size; }
+@container (max-width:294px) {
+    #main-status-controls #btn-edit-inactive { font-size:13px; gap:4px; }
+    #main-status-controls #btn-edit-inactive svg { display:none; }
+}
 #main-status-controls button[onclick="resetPlacement()"] {
     justify-content:center; grid-column:1/-1; border-radius:0; border-top:1px solid var(--b-line);
 }
@@ -433,10 +452,22 @@ body.redesign #main-action-controls #candidate-panel .b-decision #btn-cancel-pre
 .redesign #layout-tools .main-gender-title-row { flex-wrap:wrap; }
 .redesign #layout-tools .main-gender-title-row button { width:48px; min-height:31px; font-size:12px; padding:3px 5px; }
 .redesign #layout-tools .main-gender-controls { grid-template-columns:1fr 1fr 1.35fr; }
-.redesign #layout-tools .main-gender-color-select { background:var(--ps-control-color,#fff); color:var(--ps-control-foreground,#1f2937); }
+.redesign #layout-tools :is(.main-gender-color-select,select[id^="sl-color-"]) {
+    background:var(--ps-control-color,#fff); color:var(--ps-control-foreground,#1f2937); font-weight:700;
+}
+.redesign #layout-tools select option { color:var(--b-ink); background:white; }
 .redesign #layout-tools small { color:var(--b-sub); font-size:12px; }
 .redesign .b-popover .b-between { flex-wrap:wrap; }
 .redesign .b-popover :is(.backup-actions,.history-danger-actions) button { font-size:13px; padding:5px; }
+.redesign .app-dialog {
+    border:1px solid var(--b-line); border-radius:16px; box-shadow:0 12px 60px #0b28473d;
+    color:var(--b-ink); font-family:inherit;
+}
+.redesign .app-dialog::backdrop, .redesign dialog.modal-overlay { background:#102c4c61; }
+.redesign .app-dialog-actions { gap:10px; }
+.redesign .app-dialog-actions .btn { border-radius:9px; font:inherit; font-weight:600; min-height:44px; }
+.redesign #seat-size-dialog .app-dialog-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
+.redesign #seat-size-dialog :is(select,button) { border-radius:9px; padding-inline:8px; }
 .redesign .modal-content { max-width:calc(100vw - 20px); }
 .redesign .modal-content > div:has(> button) { flex-wrap:wrap; }
 .redesign .modal-content button { min-height:38px; border-radius:8px; }
@@ -840,6 +871,9 @@ body.redesign #main-action-controls #candidate-panel .b-decision #btn-cancel-pre
 .b-order-layout .b-sort-options { gap:10px; margin:0; }
 .b-order-layout .b-sort-options > div { grid-template-columns:repeat(2,minmax(0,1fr)); gap:5px 8px; }
 .b-order-layout .b-sort-options > div > span { grid-column:1/-1; }
+.b-order-layout .b-sort-options label { align-self:stretch; }
+.b-order-layout .b-sort-options label small { display:block; font-size:12px; margin:0; }
+.b-order-layout .b-sort-options label:has(:checked) small { color:inherit; }
 #sort-modal-overlay .b-sort-actions { margin-top:14px; }
 @media (max-width:680px) {
     .b-order-layout { grid-template-columns:1fr; gap:10px; }

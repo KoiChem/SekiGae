@@ -155,6 +155,7 @@
         openPanel();
         const hasTable = Boolean(getRosterTableBody().rows.length);
         students.dataset.view = hasTable ? 'edit' : 'paste';
+        resetCorrections();
         preview.replaceChildren();
         lastPreview = '';
         rawEditing = false;
@@ -249,6 +250,7 @@
     };
     byId('btn-paste-clear').onclick = () => {
         byId('roster-alert').hidden = true;
+        resetCorrections();
         paste.value = '';
         rawEditing = false;
         showPaste();
@@ -257,6 +259,65 @@
         rawEditing = !rawEditing;
         updateRosterStatus();
         (rawEditing ? paste : preview).focus();
+    };
+    // Corrections affect the preview and import only. Editing the source
+    // starts a fresh check, even if the next paste has the same columns.
+    const check = byId('import-check');
+    const omitHeading = byId('omit-heading');
+    const moveGender = byId('move-gender');
+    function resetCorrections() {
+        omitHeading.checked = moveGender.checked = false;
+    }
+    function checkedPaste() {
+        const text = paste.value.trim();
+        byId('btn-roster-import').disabled = false;
+        if (!text || rawEditing) {
+            check.hidden = true;
+            set('import-hint', '');
+            return text;
+        }
+        const rows = text.split('\n').map(line => line.split('\t'));
+        const [id, name] = rows[0].map(value => value.trim());
+        const header = /^(出席)?番号$/.test(id) && /^(氏名|名前)$/.test(name);
+        const first = header ? 1 : 0;
+        const data = rows.slice(first).filter(row => row.some(value => value.trim()));
+        const gender = data.some(row => row[2]?.trim()) && data.every(row =>
+            /^(男|女)?$/.test(row[2]?.trim() || '') && !row[3]?.trim());
+        check.hidden = !header && !gender;
+        if (check.hidden) {
+            set('import-hint', '');
+            return text;
+        }
+        omitHeading.parentElement.hidden = !header;
+        omitHeading.disabled = !data.length;
+        byId('btn-roster-import').disabled = header && !data.length;
+        moveGender.parentElement.hidden = !gender;
+        const hints = [];
+        if (header) hints.push(!data.length ? '見出しの下に名簿を貼り付けてください' :
+            omitHeading.checked ? '見出しを除外済み' : '1行目が見出しのようです');
+        if (gender) hints.push(moveGender.checked ? '性別列へ移動済み' : 'かな欄に男・女があります');
+        set('import-hint', hints.join(' ／ '));
+        if (gender && moveGender.checked) {
+            for (const row of data) {
+                if (!row[2]?.trim()) continue;
+                row[3] = row[2];
+                row[2] = '';
+            }
+        }
+        if (header && data.length && omitHeading.checked) rows.shift();
+        return rows.map(row => row.join('\t')).join('\n');
+    }
+    check.addEventListener('change', () => updateRosterStatus());
+    byId('btn-roster-import').onclick = () => {
+        if (rawEditing) {
+            rawEditing = false;
+            updateRosterStatus();
+            if (!check.hidden) {
+                preview.focus();
+                return;
+            }
+        }
+        applyTSVToTable(checkedPaste());
     };
     function renderPaste(text) {
         const hasText = Boolean(text);
@@ -293,15 +354,19 @@
                 preview.appendChild(fragment);
             } else if (text) lastPreview = '';
         }
+        preview.classList.toggle('mark-heading', !check.hidden && !omitHeading.parentElement.hidden && !omitHeading.checked);
+        preview.classList.toggle('mark-gender', !check.hidden && !moveGender.parentElement.hidden && !moveGender.checked);
         if (showGrid && prevFocus) preview.focus({preventScroll:true});
     }
     paste.addEventListener('input', e => {
+        resetCorrections();
         if (e.isComposing) return;
         rawEditing = Boolean(paste.value.trim()) && (rawEditing || (e.inputType !== 'insertFromPaste' && !paste.value.includes('\t')));
     });
     preview.addEventListener('paste', e => {
         if (!e.clipboardData) return;
         e.preventDefault();
+        resetCorrections();
         paste.value = e.clipboardData.getData('text/plain');
         rawEditing = false;
         updateRosterStatus();
@@ -309,6 +374,14 @@
     // Focus follows the control on screen, not the intervening settings tree.
     for (const field of [paste, preview]) field.addEventListener('keydown', e => {
         if (e.key !== 'Tab' || e.shiftKey || e.isComposing || byId('btn-roster-import').hidden) return;
+        if (!check.hidden) return;
+        e.preventDefault();
+        byId('btn-roster-import').focus();
+    });
+    check.addEventListener('keydown', e => {
+        if (e.key !== 'Tab' || e.shiftKey) return;
+        const choices = check.querySelectorAll('label:not([hidden]) input:enabled');
+        if (e.target !== choices[choices.length - 1]) return;
         e.preventDefault();
         byId('btn-roster-import').focus();
     });
@@ -318,6 +391,7 @@
         byId('roster-alert').hidden = true;
         rawEditing = false;
         const result = originalApply(...args);
+        resetCorrections();
         preview.replaceChildren();
         lastPreview = '';
         return result;
@@ -325,7 +399,7 @@
     const originalStatus = updateRosterStatus;
     updateRosterStatus = function(options) {
         originalStatus(options);
-        const text = paste.value.trim();
+        const text = checkedPaste();
         const onTable = students.dataset.view === 'edit';
         const count = buildTempStudentsFromRosterTable().length;
         const seats = TOTAL_SEATS - inactiveSeats.size;
@@ -405,6 +479,7 @@
         byId('btn-main-view-toggle').setAttribute('aria-label', isStudentView
             ? '生徒視点（教員視点に切り替え）' : '教員視点（生徒視点に切り替え）');
     };
+    updateMainViewToggleUi();
     const zoom = toggleBoardZoom;
     toggleBoardZoom = function() {
         zoom();
@@ -591,7 +666,11 @@
     // Use the redesigned wording in existing, shared validation notices too.
     const alertBoard = showAlert;
     showAlert = function(message, ...args) {
-        return alertBoard(String(message ?? '').replaceAll('「座席を確定」','「この案で確定」'), ...args);
+        return alertBoard(String(message ?? '')
+            .replaceAll('「座席を確定」','「この案で確定」')
+            .replaceAll('名簿管理タブ','「名簿」タブ')
+            .replaceAll('空席設定','使わない席')
+            .replace('使わない席を終了して','設定を終了して'), ...args);
     };
     function updateSetup() {
         const editing = body.classList.contains('editing-inactive-seats');
@@ -654,7 +733,7 @@
         const method = activeCandidate ? methodName(pendingHistoryShuffleMeta)
             : previewAssignment === sortPreview ? '番号順' : pendingHistoryMemoOnCommit === EXCEL_IMPORT_MEMO ? 'Excel' : '手動調整';
         if (problem || integrity) badge('seat-state', naming?'未保存の入力':invalid?'条件を確認':!count?'名簿なし':shortage>0 ? shortage + '席不足' : '配置を確認', 'error');
-        else if (editing) badge('seat-state','空席設定中','warning');
+        else if (editing) badge('seat-state','使わない席を選択中','warning');
         else if (previewing) badge('seat-state','未確定・' + method,'warning');
         else if (placed) badge('seat-state',byId('history-select').value !== '' ? '確定済み・履歴' : '確定済み','done');
         else badge('seat-state','未配置','neutral');

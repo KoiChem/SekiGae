@@ -201,7 +201,7 @@
         if (!sameGridDimensions(record)) lines.push('座席数は' + NUM_COLS + '列×' + NUM_ROWS + '行から' + cols + '列×' + rows + '行に変わります。');
         const off = getInactiveSetForHistoryEntry(record);
         if (off.size !== inactiveSeats.size || [...off].some(i => !inactiveSeats.has(i))) {
-            lines.push('空席設定も履歴の状態に戻ります。');
+            lines.push('「使わない席」の設定も履歴の状態に戻ります。');
         }
         if (draft) lines.push('未確定の変更は破棄されます。');
         if (count) lines.push('最近の候補' + count + '件がすべて消えます。');

@@ -6,8 +6,8 @@
 <title>SekiGae｜席替え・新デザイン</title>
 <link rel="stylesheet" href="styles.css?v=20261215-rules-flow">
 <link rel="stylesheet" href="redesign-storage.css?v=20261215-b1">
-<link rel="stylesheet" href="redesign.css?v=20261217-order2">
-<link rel="stylesheet" href="redesign-print.css?v=20261216-controls1">
+<link rel="stylesheet" href="redesign.css?v=20261217-first-use1">
+<link rel="stylesheet" href="redesign-print.css?v=20261217-first-use1">
 <link rel="stylesheet" href="redesign-history.css?v=20261217-plan-a1">
 <style id="print-page-orientation-style" media="print">
 @page { size: A4 landscape; margin: 10mm; }
@@ -75,13 +75,13 @@
             <div class="b-sort-options">
                 <div role="group" aria-label="並べる方向">
                     <span>並べる方向</span>
-                    <label><input type="radio" name="sort-dir" value="back" checked>後ろへ（列優先）</label>
-                    <label><input type="radio" name="sort-dir" value="side">横へ（行優先）</label>
+                    <label><input type="radio" name="sort-dir" value="back" checked><span>後ろへ<small>（列優先）</small></span></label>
+                    <label><input type="radio" name="sort-dir" value="side"><span>横へ<small>（行優先）</small></span></label>
                 </div>
                 <div role="group" aria-label="折り返し">
                     <span>折り返し</span>
-                    <label><input type="radio" name="sort-pattern" value="z" checked>Z型（同じ側から）</label>
-                    <label><input type="radio" name="sort-pattern" value="s">S型（ヘビ型）</label>
+                    <label><input type="radio" name="sort-pattern" value="z" checked><span>Z型<small>（同じ側から）</small></span></label>
+                    <label><input type="radio" name="sort-pattern" value="s"><span>S型<small>（ヘビ型）</small></span></label>
                 </div>
             </div>
             <div class="b-order-detail" hidden>
@@ -91,7 +91,7 @@
         </div>
         <div class="b-sort-actions">
             <button class="btn btn-outline" onclick="closeSortModal()">キャンセル</button>
-            <button class="btn" onclick="executeSort()">候補を作る</button>
+            <button class="btn" onclick="executeSort()">この順で並べる</button>
         </div>
     </div>
 </dialog>
@@ -260,7 +260,7 @@
         </div>
         <div id="excel-import-step-3" class="excel-import-step" style="display:none;">
             <h2 style="border:none; font-size:1.35em; color: #2c3e50; margin-bottom: 8px;">配置プレビュー（3/3）</h2>
-            <p style="font-size:0.9em; color:#555; margin:0 0 12px 0; text-align:left;">内容を確認し、盤面へ反映してください。履歴への保存はメイン画面の「この案で確定」で行います。空席はグレー表示です。</p>
+            <p style="font-size:0.9em; color:#555; margin:0 0 12px 0; text-align:left;">内容を確認し、盤面へ反映してください。履歴への保存はメイン画面の「この案で確定」で行います。使わない席はグレー表示です。</p>
             <div id="excel-import-preview-grid"></div>
             <div class="excel-import-actions">
                 <button type="button" class="btn btn-outline" onclick="goExcelImportStep2FromPreview()">戻る（ステップ2へ）</button>
@@ -322,7 +322,7 @@
         </fieldset>
         <button type="button" class="btn btn-outline print-toolbar-btn" id="btn-print-view-toggle" onclick="togglePrintView()">教員視点</button>
         <button type="button" class="btn btn-outline print-toolbar-btn" id="btn-print-settings-toggle" aria-expanded="false" aria-pressed="false" aria-controls="print-settings-panel" onclick="togglePrintSettingsPanel()">印刷項目・書式</button>
-        <button type="button" class="btn btn-outline print-toolbar-btn" id="btn-print-inactive-toggle" onclick="togglePrintInactiveDisplay()">空席: 非表示</button>
+        <button type="button" class="btn btn-outline print-toolbar-btn" id="btn-print-inactive-toggle" onclick="togglePrintInactiveDisplay()">使わない席 非表示</button>
     </div>
     <div id="print-advice" role="status" hidden></div>
     <div class="print-preview-help sr-only">用紙の向き・視点・印刷項目・書式を確認後、「印刷・PDF」を押してください</div>
@@ -334,11 +334,9 @@
             <p>クラスごとに保存。色・書体は座席表と共通です。</p>
         </div>
         <div class="print-settings-grid">
+            <div id="ps-panel-colors" class="print-settings-section"></div>
             <div id="ps-panel-layout" class="print-settings-section"></div>
-            <div class="print-settings-side-stack">
-                <div id="ps-panel-colors" class="print-settings-section"></div>
-                <div id="ps-panel-gender" class="print-settings-section"></div>
-            </div>
+            <div id="ps-panel-gender" class="print-settings-section"></div>
         </div>
         <div id="ps-status" class="sr-only" aria-live="polite"></div>
     </aside>
@@ -442,7 +440,7 @@
   </nav>
   <div class="b-row b-global">
     <button type="button" id="btn-open-data" aria-label="データ" aria-expanded="false" aria-controls="data-tools"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Database"/></svg><span>データ</span></button>
-    <a href="./guide.html" target="_blank" rel="noopener" aria-label="使い方（通常版）"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-CircleHelp"/></svg><span>使い方</span></a>
+    <a href="./redesign-guide.html" target="_blank" rel="noopener" aria-label="使い方（リデザイン版）"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-CircleHelp"/></svg><span>使い方</span></a>
     <button type="button" id="btn-open-other" aria-label="画面の向き" title="画面の向き" aria-expanded="false" aria-controls="orientation-tools"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Monitor"/></svg><span>画面の向き</span></button>
   </div>
   <section id="data-tools" class="b-popover" role="region" aria-label="データ管理" hidden>
@@ -499,9 +497,14 @@
               <span class="b-keys"><kbd>⌘ + V</kbd>または<kbd>Ctrl + V</kbd></span>
             </label>
             <textarea id="import-tsv" aria-label="Excelから番号・氏名を貼り付ける" aria-describedby="roster-columns" spellcheck="false" autocapitalize="off" wrap="off"></textarea>
-            <div id="paste-preview" role="region" tabindex="0" aria-label="貼り付けたデータ" hidden></div>
+            <div id="paste-preview" aria-describedby="import-hint" role="region" tabindex="0" aria-label="貼り付けたデータ" hidden></div>
           </div>
         </div>
+      </div>
+      <div class="b-paste-only b-import-check" id="import-check" hidden>
+        <strong id="import-hint" role="status"></strong>
+        <label hidden><input type="checkbox" id="omit-heading">見出しを除く</label>
+        <label hidden><input type="checkbox" id="move-gender">性別列へ移す</label>
       </div>
       <div class="b-edit-only b-edit">
             <div class="roster-scroll">
@@ -706,7 +709,7 @@
     <div class="b-foot">
       <output id="roster-status" class="sr-only" aria-live="polite"></output>
       <span class="b-storage-hint"><svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-LockKeyhole"/></svg><span>このブラウザに通常版と別保存</span></span>
-      <button type="button" id="btn-roster-import" class="btn b-primary" onclick="applyTSVToTable()" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="22" height="22" viewBox="0 0 24 24"><use href="#symbol-Table2"/></svg>編集表に反映<svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ArrowRight"/></svg></button>
+      <button type="button" id="btn-roster-import" class="btn b-primary" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="22" height="22" viewBox="0 0 24 24"><use href="#symbol-Table2"/></svg>編集表に反映<svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ArrowRight"/></svg></button>
       <button type="button" id="btn-continue-draft" class="btn b-primary" hidden></button>
       <button type="button" id="btn-roster-apply" class="btn b-primary b-edit-only" onclick="switchTab('tab-main', event, { focusBoard: true })"><svg aria-hidden="true" focusable="false" class="b-icon" width="21" height="21" viewBox="0 0 24 24"><use href="#symbol-LayoutGrid"/></svg>名簿を反映して座席表へ</button>
     </div>
@@ -719,7 +722,7 @@
       <div class="b-caption"><h1 id="board-title" tabindex="-1">座席表</h1><span class="b-state" id="seat-state">未配置</span></div>
       <div class="b-row b-toolbar">
         <button type="button" class="btn btn-outline" id="btn-board-zoom" aria-controls="seat-grid" aria-pressed="false" onclick="toggleBoardZoom()">拡大</button>
-        <button type="button" id="btn-end-inactive" aria-label="空席設定を終了" onclick="toggleInactiveSeatEdit()" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Check"/></svg>設定を終了</button>
+        <button type="button" id="btn-end-inactive" aria-label="使わない席の設定を終了" onclick="toggleInactiveSeatEdit()" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Check"/></svg>設定を終了</button>
       </div>
     </div>
     <div id="board-status" class="sr-only" role="status"></div>
@@ -787,7 +790,7 @@
                 <button type="button" class="btn btn-outline" id="btn-seat-size" aria-haspopup="dialog" aria-controls="seat-size-dialog" onclick="openSeatSizeModal()">座席数 6×7</button>
                 <button type="button" id="btn-seat-gaps" aria-haspopup="dialog" aria-controls="seat-gap-dialog"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-SeparatorVertical"/></svg><span>座席の間隔</span><svg aria-hidden="true" focusable="false" class="b-icon" width="15" height="15" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
               </div>
-              <button type="button" class="b-choice" id="btn-edit-inactive" aria-pressed="false" aria-controls="seat-grid" onclick="toggleInactiveSeatEdit()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-SquareDashed"/></svg><span>空席設定</span><small id="inactive-count"></small></button>
+              <button type="button" class="b-choice" id="btn-edit-inactive" aria-pressed="false" aria-controls="seat-grid" onclick="toggleInactiveSeatEdit()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-SquareDashed"/></svg><span>使わない席</span><small id="inactive-count"></small></button>
               <button type="button" class="b-choice" id="btn-board-rules"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ListFilter"/></svg>配置条件<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
               <button type="button" class="b-choice" onclick="resetPlacement()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-RotateCcw"/></svg>配置をクリア</button>
             </div>
@@ -882,7 +885,7 @@
 </dialog>
 <dialog id="seat-gap-dialog" class="app-dialog no-print" aria-labelledby="seat-gap-heading">
   <div class="sg-head">
-    <h2 id="seat-gap-heading">座席の間隔</h2>
+    <div><h2 id="seat-gap-heading">座席の間隔</h2><small>教卓から見た列・行の間隔</small></div>
     <button type="button" class="sg-close" aria-label="座席の間隔を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="20" height="20" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button>
   </div>
 </dialog>
@@ -891,23 +894,23 @@
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" id="app-dialog-cancel">キャンセル</button><button type="button" class="btn" id="app-dialog-ok">OK</button></div>
 </dialog>
 <dialog id="seat-size-dialog" class="app-dialog" aria-labelledby="seat-size-title">
-    <h2 id="seat-size-title">座席数設定</h2>
+    <h2 id="seat-size-title">座席数の設定</h2>
     <div class="seat-size-fields"><label>横<select id="seat-size-cols" onchange="updateSeatSizeSummary()" aria-label="横の列数"></select>列</label><label>縦<select id="seat-size-rows" onchange="updateSeatSizeSummary()" aria-label="縦の行数"></select>行</label></div>
     <p id="seat-size-summary" aria-live="polite"></p><p id="seat-size-error" role="alert" hidden></p>
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" onclick="closeSeatSizeModal()">キャンセル</button><button type="button" class="btn" id="seat-size-apply" onclick="applySeatResize()">変更する</button></div>
 </dialog>
-<script src="app.js?v=20261217-order2" data-grid="redesign"></script>
+<script src="app.js?v=20261217-first-use1" data-grid="redesign"></script>
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
 <script src="redesign-storage.js?v=20261215-b1"></script>
-<script src="redesign.js?v=20261217-plan-a1"></script>
-<script src="redesign-print.js?v=20261216-controls1"></script>
+<script src="redesign.js?v=20261217-first-use1"></script>
+<script src="redesign-print.js?v=20261217-first-use1"></script>
 <script src="redesign-shuffle-score.js?v=20261216-grid1"></script>
 <script src="redesign-shuffle-sampling.js?v=20261215-sh1"></script>
-<script src="redesign-shuffle.js?v=20261215-sh1"></script>
+<script src="redesign-shuffle.js?v=20261217-first-use1"></script>
 <script src="redesign-order-preview.js?v=20261217-order3"></script>
-<script src="redesign-arrangement-dialogs.js?v=20261217-order2"></script>
-<script src="redesign-history.js?v=20261217-plan-a1"></script>
+<script src="redesign-arrangement-dialogs.js?v=20261217-first-use1"></script>
+<script src="redesign-history.js?v=20261217-first-use1"></script>
 </body>
 </html>
 <!-- SVG symbol notices:

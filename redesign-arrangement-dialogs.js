@@ -204,7 +204,7 @@
             lastShuffleLog = null;
             clearManualSwapUndoStack();
             pendingHistoryMemoOnCommit = null;
-            showAlert('番号順の候補を作りました。','success');
+            showAlert('番号順に並べました。','success');
         }
         showBoard(created);
     };

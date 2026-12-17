@@ -277,6 +277,7 @@ const SAMPLE_BACKUP_URL = './meibo_sample.json';
 const UI_LAYOUT_STORAGE_KEY = `${PREFIX}ui_layout`;
 // 指定がある新画面だけ寸法を拡張する。通常版の選択肢・読込範囲は従来どおり。
 const REDESIGN_GRID = document.currentScript?.dataset?.grid === 'redesign';
+const INACTIVE_SETTINGS = REDESIGN_GRID ? '使わない席' : '空席設定';
 const GRID_COLUMNS = REDESIGN_GRID ? 'abcdefghij' : 'abcdefgh';
 const GRID_MIN_COLS = 4, GRID_MIN_ROWS = REDESIGN_GRID ? 2 : 4, GRID_MAX_ROWS = 10;
 const GRID_RANGE = `横${GRID_MIN_COLS}〜${GRID_COLUMNS.length}列、縦${GRID_MIN_ROWS}〜${GRID_MAX_ROWS}行`;
@@ -3009,11 +3010,12 @@ function updateBoardStatus(hasRuleError) {
     if (hasRuleError) message = '名簿管理で全体ルールを確認してください';
     else if (pending.length) message = pending.join(' ／ ') + '。名簿管理で確認してください';
     else if (!count) message = '名簿管理で番号・氏名を取り込んでください';
-    else if (missing > 0) message = missing + '席不足。座席数を増やすか、空席設定を見直してください';
-    else if (!assigned) message = '席を設定 → シャッフル → 座席を確定 → 印刷プレビュー';
+    else if (missing > 0) message = missing + '席不足。座席数を増やすか、' + INACTIVE_SETTINGS + 'を見直してください';
+    else if (!assigned) message = REDESIGN_GRID ? '座席を設定 → 並べ方を選ぶ → この案で確定 → 印刷プレビュー' : '席を設定 → シャッフル → 座席を確定 → 印刷プレビュー';
     else if (getAssignmentIntegrityError()) message = '配置を見直してください';
-    else if (previewAssignment) message = '未確定・' + assigned + '/' + count + '名配置済み　確認して座席を確定';
+    else if (previewAssignment) message = '未確定・' + assigned + '/' + count + '名配置済み　確認して' + (REDESIGN_GRID ? '「この案で確定」' : '座席を確定');
     else message = '配置済み・' + assigned + '/' + count + '名　次は印刷プレビュー';
+    if (REDESIGN_GRID) message = message.replaceAll('名簿管理', '名簿');
     if (status.textContent !== message) status.textContent = message;
     status.classList.toggle('needs-attention', hasRuleError || pending.length > 0 || missing > 0 || Boolean(previewAssignment));
 }
@@ -4148,7 +4150,7 @@ function createPrintColorControls() {
 }
 
 function createPrintLayoutTable(metas) {
-    return `<div class="print-layout-table-wrap"><table class="print-layout-table"><colgroup><col class="ps-col-item"><col class="ps-col-print"><col class="ps-col-color"><col class="ps-col-font"></colgroup><thead><tr><th>項目</th><th>印刷</th><th>色</th><th>フォント</th></tr></thead><tbody>${metas.map(meta => `<tr class="ps-layout-row" data-layout-key="${meta.key}"><th scope="row" title="${meta.label}" aria-label="${meta.label}">${meta.shortLabel || meta.label}</th><td><label class="ps-checkbox-target"><input type="checkbox" id="ps-print-${meta.key}" data-layout-key="${meta.key}" data-layout-property="print" aria-label="${meta.label}を印刷"></label></td><td><label class="ps-color-field"><select id="ps-color-${meta.key}" data-layout-key="${meta.key}" data-layout-property="colorNum" aria-label="${meta.label}の色番号">${[1,2,3,4,5,6].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label></td><td><select id="ps-font-${meta.key}" class="ps-font-select" data-layout-key="${meta.key}" data-layout-property="fontKey" aria-label="${meta.label}のフォント">${SEAT_LAYOUT_FONT_KEYS.map(fontKey => `<option value="${fontKey}">${SEAT_LAYOUT_FONT_LABELS[fontKey]}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>`;
+    return `<div class="print-layout-table-wrap"><table class="print-layout-table"><colgroup><col class="ps-col-item"><col class="ps-col-print"><col class="ps-col-color"><col class="ps-col-font"></colgroup><thead><tr><th>項目</th><th>印刷</th><th>色</th><th>フォント</th></tr></thead><tbody>${metas.map(meta => `<tr class="ps-layout-row" data-layout-key="${meta.key}"><th scope="row" title="${meta.label}" aria-label="${meta.label}">${REDESIGN_GRID ? meta.label : meta.shortLabel || meta.label}</th><td><label class="ps-checkbox-target"><input type="checkbox" id="ps-print-${meta.key}" data-layout-key="${meta.key}" data-layout-property="print" aria-label="${meta.label}を印刷"></label></td><td><label class="ps-color-field"><select id="ps-color-${meta.key}" data-layout-key="${meta.key}" data-layout-property="colorNum" aria-label="${meta.label}の色番号">${[1,2,3,4,5,6].map(n => `<option value="${n}">${n}</option>`).join('')}</select></label></td><td><select id="ps-font-${meta.key}" class="ps-font-select" data-layout-key="${meta.key}" data-layout-property="fontKey" aria-label="${meta.label}のフォント">${SEAT_LAYOUT_FONT_KEYS.map(fontKey => `<option value="${fontKey}">${SEAT_LAYOUT_FONT_LABELS[fontKey]}</option>`).join('')}</select></td></tr>`).join('')}</tbody></table></div>`;
 }
 
 function initPrintSettingsPanel() {
@@ -4163,7 +4165,7 @@ function initPrintSettingsPanel() {
     ].map(keys => keys.map(key => SEAT_LAYOUT_FIXED_META.find(meta => meta.key === key)).filter(Boolean));
     layout.innerHTML = `<div class="print-layout-groups">${fixedGroups.map(metas => `<div class="print-layout-group">${createPrintLayoutTable(metas)}</div>`).join('')}</div>`;
     colors.innerHTML = createPrintColorControls();
-    gender.innerHTML = `<div class="print-gender-settings"><div class="print-gender-active"><span>色分け</span><button id="ps-gb-active" aria-label="性別で色分け" class="btn btn-outline print-gender-toggle" type="button" aria-pressed="false">OFF</button><span>塗り</span><button id="ps-gb-fill" aria-label="性別で塗り分け" class="btn btn-outline print-gender-toggle" type="button" aria-pressed="false" disabled>OFF</button></div><div class="print-gender-controls"><label class="print-gender-field"><span>男</span><span class="print-gender-select"><select id="ps-gb-boy" data-gender-property="boy" aria-label="男子の枠線色">${[1,2,3,4,5,6].map(n => `<option value="${n}">${n}</option>`).join('')}</select></span></label><label class="print-gender-field"><span>女</span><span class="print-gender-select"><select id="ps-gb-girl" data-gender-property="girl" aria-label="女子の枠線色">${[1,2,3,4,5,6].map(n => `<option value="${n}">${n}</option>`).join('')}</select></span></label><label class="print-gender-field print-gender-style"><span>線</span><select id="ps-gb-style" data-gender-property="style" aria-label="色分けの線種"><option value="solid">通常</option><option value="thick">太線</option><option value="double">二重線</option></select></label></div></div>`;
+    gender.innerHTML = `<div class="print-gender-settings"><div class="print-gender-active"><span>${REDESIGN_GRID ? '性別で色分け' : '色分け'}</span><button id="ps-gb-active" aria-label="性別で色分け" class="btn btn-outline print-gender-toggle" type="button" aria-pressed="false">OFF</button><span>塗り</span><button id="ps-gb-fill" aria-label="性別で塗り分け" class="btn btn-outline print-gender-toggle" type="button" aria-pressed="false" disabled>OFF</button></div><div class="print-gender-controls"><label class="print-gender-field"><span>男</span><span class="print-gender-select"><select id="ps-gb-boy" data-gender-property="boy" aria-label="男子の枠線色">${[1,2,3,4,5,6].map(n => `<option value="${n}">${n}</option>`).join('')}</select></span></label><label class="print-gender-field"><span>女</span><span class="print-gender-select"><select id="ps-gb-girl" data-gender-property="girl" aria-label="女子の枠線色">${[1,2,3,4,5,6].map(n => `<option value="${n}">${n}</option>`).join('')}</select></span></label><label class="print-gender-field print-gender-style"><span>線</span><select id="ps-gb-style" data-gender-property="style" aria-label="色分けの線種"><option value="solid">通常</option><option value="thick">太線</option><option value="double">二重線</option></select></label></div></div>`;
     layout.querySelectorAll('[data-layout-property]').forEach(control => control.addEventListener('change', () => {
         const value = control.dataset.layoutProperty === 'print' ? control.checked : control.value;
         setPrintLayoutField(control.dataset.layoutKey, control.dataset.layoutProperty, value);
@@ -4203,6 +4205,8 @@ function getColorControlForegroundColor(color) {
         return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4;
     };
     const luminance = 0.2126 * toLinear(hex.slice(1, 3)) + 0.7152 * toLinear(hex.slice(3, 5)) + 0.0722 * toLinear(hex.slice(5, 7));
+    // Keep numbers legible on mid-tone swatches as well as on pale ones.
+    if (REDESIGN_GRID) return luminance > 0.179 ? '#000000' : '#FFFFFF';
     return luminance > 0.42 ? '#1F2937' : '#FFFFFF';
 }
 
@@ -4215,6 +4219,7 @@ function applyColorControlSurface(control, color) {
 function syncPrintSettingsPanel(value = readSeatAppearanceSettingsFromMainUi()) {
     const settings = normalizeSeatAppearanceSettings(value);
     settings.seatLayoutFields.forEach(field => {
+        if (REDESIGN_GRID) applyColorControlSurface(document.getElementById('sl-color-' + field.key), settings.colors['c' + field.colorNum]);
         const printInput = document.getElementById(`ps-print-${field.key}`);
         const colorInput = document.getElementById(`ps-color-${field.key}`);
         if (printInput) printInput.checked = field.print;
@@ -4446,9 +4451,9 @@ function applyParsedRosterRows(rows, mode) {
     document.getElementById('btn-roster-apply').focus();
 }
 
-function applyTSVToTable() {
+function applyTSVToTable(previewText) {
     const ta = document.getElementById('import-tsv');
-    const text = ta ? ta.value.trim() : '';
+    const text = previewText ?? (ta ? ta.value.trim() : '');
     if (!text) { ta?.focus(); return; }
     const rows = parseRosterTsvRows(text);
     const tbody = document.querySelector('#students-table tbody');
@@ -6831,7 +6836,7 @@ function renderAssignments() {
         updateOverallRulePin(seatEl, null, parsedOverallRules);
         updateNgMagnet(seatEl, null, ngMap);
         const occupant = currentData[i];
-        const label = inactiveSeats.has(i) ? '空席（無効）' : occupant?.name || '空席（有効）';
+        const label = inactiveSeats.has(i) ? (REDESIGN_GRID ? '使わない席' : '空席（無効）') : occupant?.name || '空席（有効）';
         const selection = manualMoveSourceIdx === i ? '、移動元に選択中' : '';
         seatEl.setAttribute('aria-label', `${getSeatLabel(i)}、${label}${selection}`);
         if (inactiveSeats.has(i)) {
@@ -6942,14 +6947,14 @@ function getAssignmentIntegrityError(assignment = previewAssignment || seatAssig
     const placed = new Set();
     for (const [index, student] of assignment.entries()) {
         if (student == null) continue;
-        if (inactiveSeats.has(index)) return `無効な${getSeatLabel(index)}席に生徒がいます。空席設定を確認し、配置し直してください。`;
+        if (inactiveSeats.has(index)) return `無効な${getSeatLabel(index)}席に生徒がいます。${INACTIVE_SETTINGS}を確認し、配置し直してください。`;
         const id = normalizeRosterId(student.id);
         if (!rosterIds.has(id)) return '現在の名簿にない番号が配置されています。名簿を確認し、配置し直してください。';
         if (placed.has(id)) return '同じ生徒の番号が重複しています。名簿を確認し、配置し直してください。';
         placed.add(id);
     }
     const missing = rosterIds.size - placed.size;
-    if (missing) return `未配置の生徒が${missing}名います（${placed.size}/${rosterIds.size}名配置済み）。有効座席数を確認し、整列またはシャッフルで配置し直してください。`;
+    if (missing) return `未配置の生徒が${missing}名います（${placed.size}/${rosterIds.size}名配置済み）。有効座席数を確認し、${REDESIGN_GRID ? '番号順' : '整列'}またはシャッフルで配置し直してください。`;
     if (assignment === previewAssignment && pendingHistoryShuffleMeta &&
         previewMandatoryRuleKey !== getMandatoryRuleKey() && !validateSortAssignment(assignment)) {
         return '必須ルールの変更により、この候補は使用できません。現在の条件で配置し直してください。';
@@ -9058,7 +9063,7 @@ function planSeatResize(cols, rows) {
         assignment[j] = seatAssignment[i] || null;
         if (committedInactive.has(i)) nextInactive.add(j);
     }
-    if (currentStudents.length > cols * rows - nextInactive.size) return {ok:false, message:`生徒${currentStudents.length}名に対して有効座席が${cols * rows - nextInactive.size}席です。人数が収まる座席数・空席設定にしてください。`};
+    if (currentStudents.length > cols * rows - nextInactive.size) return {ok:false, message:`生徒${currentStudents.length}名に対して有効座席が${cols * rows - nextInactive.size}席です。${REDESIGN_GRID ? '座席数か「使わない席」を見直してください。' : '人数が収まる座席数・空席設定にしてください。'}`};
     const sources = [...currentStudents.map(s=>({label:s.name || s.id,text:s.flags || ''})),{label:'全体ルール',text:document.getElementById('overall-rules').value || ''}];
     // 新画面では個人の @(...) に加え、全体の @番号の先頭(...) も縮小前に確認する。
     const pattern = REDESIGN_GRID ? /@[a-z0-9]*\(([^)]+)\)/g : /@\(([^)]+)\)/g;
@@ -9205,7 +9210,7 @@ function validateTrialClassData(data, strictIds = false) {
         const {cols,rows}=getHistoryDimensions(entry), total=cols*rows;
         if (entry.assignment !== undefined && (!Array.isArray(entry.assignment) || entry.assignment.length !== total)) return '座席数と配置データの長さが一致しません。';
         if (entry.assignment !== undefined && !validTrialStudentList(entry.assignment, true, strictIds)) return '配置の生徒データまたは番号が不正です。';
-        if (entry.inactiveSeats !== undefined && (!Array.isArray(entry.inactiveSeats) || entry.inactiveSeats.some(i=>!Number.isInteger(i)||i<0||i>=total))) return '空席データが座席の範囲外です。';
+        if (entry.inactiveSeats !== undefined && (!Array.isArray(entry.inactiveSeats) || entry.inactiveSeats.some(i=>!Number.isInteger(i)||i<0||i>=total))) return REDESIGN_GRID ? '使わない席のデータが座席の範囲外です。' : '空席データが座席の範囲外です。';
     }
     return null;
 }

@@ -637,7 +637,7 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
             const snapshot = startSnapshot();
             const streams = createShuffleRandomStreams(run.seed);
             const ctx = buildShuffleExecutionContext(tempStudents, isCheckerboard, timeline, streams);
-            if (!ctx) { outcome = ['配置できません。必須ルールと空席を確認してください。','error']; return; }
+            if (!ctx) { outcome = ['配置できません。必須ルールと使わない席を確認してください。','error']; return; }
             const { hasWindowEdge, hasCorridorEdge, backtrackingContext, annealingContext, swapValidators } = ctx;
             const scored = typeof buildRedesignShuffleScoreContext === 'function'
                 ? buildRedesignShuffleScoreContext(tempStudents, isCheckerboard, ctx) : null;
@@ -666,7 +666,7 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
             if (!initial || isShuffleCancelled) return;
             if (!initial.initialSolutions.length) {
                 outcome = [initial.stopReason === 'impossible'
-                    ? '現在の必須ルールでは配置できません。固定席・空席・NGを確認してください。'
+                    ? '現在の必須ルールでは配置できません。固定席・使わない席・NGを確認してください。'
                     : '探索の制限内に配置を見つけられませんでした。再実行するか、条件を見直してください。',
                     'error'];
                 return;
