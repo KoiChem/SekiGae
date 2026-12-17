@@ -23,7 +23,7 @@
             pad+((isStudentView ? Math.floor(i/cols) : rows-1-Math.floor(i/cols))+.5)*H
         ];
         const turn=firstTurn(route,cols,dir);
-        // Trace one pass, its transition, and the beginning of the next pass.
+        // Show the first pass and the start of the next; connect the two only for S.
         const end=turn<0 ? route.length : (turn+1<route.length &&
             lane(route[turn+1],cols,dir)===lane(route[turn],cols,dir) ? turn+2 : turn+1);
         const traced=new Set(route.slice(0,end));
@@ -36,13 +36,12 @@
         }
         const marked = new Set([0,1,turn].filter(i=>i>=0 && i<end));
         for (let j=1;j<end;j++) {
+            if (pattern==='z' && j===turn) continue;
             const [x,y]=point(route[j-1]), [u,v]=point(route[j]);
             const len=Math.hypot(u-x,v-y), dx=(u-x)/len, dy=(v-y)/len;
             const from=marked.has(j-1)?10:2, to=marked.has(j)?11:3;
             const ex=u-dx*to, ey=v-dy*to;
-            const crossing=j===turn;
-            lines+='<path d="M'+(x+dx*from)+' '+(y+dy*from)+'L'+ex+' '+ey+'"'+
-                (crossing && pattern==='z'?' stroke-dasharray="3 3"':'')+'/>';
+            lines+='<path d="M'+(x+dx*from)+' '+(y+dy*from)+'L'+ex+' '+ey+'"/>';
             // Do not suggest intermediate inactive desks are stops. Only the destination gets a tip.
             lines+='<path d="M'+(ex-4*dx+3*dy)+' '+(ey-4*dy-3*dx)+'L'+ex+' '+ey+'L'+
                 (ex-4*dx-3*dy)+' '+(ey-4*dy+3*dx)+'"/>';

@@ -22,7 +22,30 @@ const {chromium,webkit}=require('playwright');
         const radio=(group,v)=>d.locator('input[name="sort-'+group+'"][value="'+v+'"]');
         const st=()=>p.evaluate(()=>JSON.stringify([seatAssignment,previewAssignment,histories,shuffleCandidates,manualSwapUndoStack,localStorage.length]));
         const pre=await st();
-        await open.click(); await radio('pattern','s').check();
+        // In the 6×6 fixture the return is the only link that differs here.
+        // Assert both the missing shaft/tip and the adjacent solid arrows.
+        async function noZReturn(figures) {
+            for(const [figure,count,turnNumber] of figures) {
+                assert.equal(await figure.locator('svg > g > path[stroke-dasharray]').count(),0,'Z must not draw its return line');
+                assert.equal(await figure.locator('svg > g > path').count(),count*2,'Z preserves the other arrow shafts and tips');
+                assert.deepEqual(await figure.locator('svg > text').allTextContents(),['1','2',turnNumber]);
+            }
+        }
+
+        const both=['left','right'].map(side=>d.locator('#b-order-'+side));
+        const real=d.locator('#b-order-actual');
+        await open.click();
+        await p.waitForFunction(()=>document.querySelector('#b-order-left svg'));
+        await noZReturn([[both[0],5,'6'],[both[1],6,'7']]);
+        await p.setViewportSize({width:320,height:568});
+        await d.locator('.b-order-detail:not([hidden])').waitFor();
+        await noZReturn(both.map(figure=>[figure,3,'4']));
+        await noZReturn([[real,5,'6']]);
+        await p.setViewportSize({width:1440,height:900});
+        await d.locator('.b-order-detail').waitFor({state:'hidden'});
+        await radio('pattern','s').check();
+        assert.equal(await both[0].locator('svg > g > path').count(),12,'S keeps its turn arrow');
+        assert.equal(await both[1].locator('svg > g > path').count(),14,'S keeps its turn arrow');
         await p.waitForFunction(()=>document.getElementById('b-order-desc-left').textContent.includes('b6'));
         assert.match(await d.locator('#b-order-desc-left').textContent(),/6番目で b6/);
         assert.match(await d.locator('#b-order-desc-right').textContent(),/7番目で e6/);
