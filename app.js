@@ -4128,6 +4128,70 @@ function positionColorPalette(panel, anchor) {
     panel.style.top = Math.max(margin, below <= limit ? below : Math.min(above, limit)) + 'px';
 }
 
+function createColorHoneycomb(current, select) {
+    const ns = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(ns, 'svg');
+    svg.setAttribute('viewBox', '0 0 262 276');
+    svg.setAttribute('role', 'group');
+    svg.setAttribute('aria-label', '色とグレーの濃淡');
+    const cells = [];
+    function add(x, y, rgb) {
+        const color = '#' + rgb.map(n => Math.round(n).toString(16).padStart(2, '0')).join('');
+        const cell = document.createElementNS(ns, 'path');
+        cell.setAttribute('d', 'M0 -10.9 L9.45 -5.45 V5.45 L0 10.9 L-9.45 5.45 V-5.45 Z');
+        cell.setAttribute('transform', `translate(${x} ${y})`);
+        cell.setAttribute('fill', color);
+        cell.setAttribute('role', 'button');
+        cell.setAttribute('aria-label', color.toUpperCase());
+        cell.setAttribute('tabindex', '-1');
+        cell.onclick = () => select(color);
+        svg.append(cell);
+        cells.push({cell, x, y, color});
+    }
+    // Axial hex coordinates. Hue follows the angle, with white at the center
+    // and two darker rings beyond the saturated colors.
+    for (let r = -6; r <= 6; r++) {
+        for (let q = Math.max(-6, -6-r); q <= Math.min(6, 6-r); q++) {
+            const x = q + r/2, y = r*Math.sqrt(3)/2;
+            const ring = Math.max(Math.abs(q), Math.abs(r), Math.abs(q+r));
+            const hue = (300 + Math.atan2(y,x)*180/Math.PI)/60;
+            const value = [1,1,1,1,1,0.76,0.49][ring];
+            const rgb = [5,3,1].map(offset => {
+                const k = (hue + offset) % 6;
+                return 255 * value * (1 - Math.min(1,ring/4) * Math.max(0,Math.min(k,4-k,1)));
+            });
+            add(131 + x*20, 116 + y*20, rgb);
+        }
+    }
+    for (let i = 0; i < 15; i++) add(61+i*10, 246+(i%2)*17.32, Array(3).fill(255*(14-i)/14));
+    svg.onkeydown = event => {
+        const here = cells.find(c => c.cell === event.target);
+        if (!here) return;
+        const direction = {ArrowLeft:[-1,0], ArrowRight:[1,0], ArrowUp:[0,-1], ArrowDown:[0,1]}[event.key];
+        if (direction) {
+            event.preventDefault();
+            const [dx,dy] = direction;
+            const distance = c => Math.hypot(c.x-here.x-20*dx,c.y-here.y-20*dy);
+            const next = cells.filter(c => (c.x-here.x)*dx + (c.y-here.y)*dy > 1)
+                .sort((a,b) => distance(a)-distance(b))[0];
+            if (next) next.cell.focus();
+        } else if (event.key === 'Enter' || event.key === ' ') {
+            event.preventDefault();
+            event.stopPropagation();
+            select(here.color);
+        }
+    };
+    function mark(color) {
+        const active = cells.find(c => c.color === color);
+        for (const c of cells) {
+            c.cell.setAttribute('aria-pressed', String(c === active));
+            c.cell.setAttribute('tabindex', c === (active || cells[63]) ? '0' : '-1');
+        }
+    }
+    mark(current);
+    return {svg, mark};
+}
+
 function editPaletteColor(panel, anchor, index, apply) {
     if (!REDESIGN_GRID) {
         if (panel.id === 'ps-color-palette') closePrintColorPalette();
@@ -4142,14 +4206,20 @@ function editPaletteColor(panel, anchor, index, apply) {
     const preview = editor.querySelector('input[type=color]');
     const sliders = [...editor.querySelectorAll('input[type=range]')];
     const [back, confirm] = editor.querySelectorAll('button');
+    preview.value = getColorInput(index).value;
+    const palette = createColorHoneycomb(preview.value, color => {
+        preview.value = color;
+        renderColor();
+    });
+    editor.prepend(palette.svg);
     function renderColor() {
+        palette.mark(preview.value);
         editor.querySelector('strong').textContent = preview.value.toUpperCase();
         sliders.forEach((slider, i) => {
             slider.value = parseInt(preview.value.slice(1+i*2,3+i*2),16);
             slider.nextElementSibling.value = slider.value;
         });
     }
-    preview.value = getColorInput(index).value;
     renderColor();
     preview.oninput = renderColor;
     sliders.forEach(slider => slider.oninput = () => {
@@ -4159,7 +4229,7 @@ function editPaletteColor(panel, anchor, index, apply) {
     panel.classList.add('editing-color');
     panel.append(editor);
     positionColorPalette(panel, anchor);
-    sliders[0].focus({preventScroll:true});
+    palette.svg.querySelector('[tabindex="0"]').focus({preventScroll:true});
     back.onclick = event => {
         event.stopPropagation();
         editor.remove();

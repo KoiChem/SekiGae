@@ -897,3 +897,12 @@ body.redesign #main-action-controls #candidate-panel .b-decision #btn-cancel-pre
     & output { width:3ch; font-variant-numeric:tabular-nums; text-align:right; }
     & button { flex:1; min-height:42px; }
 }
+.redesign .custom-color-editor > svg {
+    display:block; width:100%; height:auto; max-height:292px; margin:auto; touch-action:manipulation;
+}
+.redesign .custom-color-editor path {
+    cursor:pointer; stroke:#25334433; stroke-width:.55;
+}
+.redesign .custom-color-editor path:is([aria-pressed=true],:focus-visible) {
+    stroke:white; stroke-width:2; filter:drop-shadow(0 0 1px black) drop-shadow(0 0 1px black);
+}
