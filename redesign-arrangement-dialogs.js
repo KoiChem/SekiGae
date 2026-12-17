@@ -25,6 +25,17 @@
         if (event.button === 0 && repeatsModalClick(pointerPoint(event))) event.preventDefault();
     }
     window.addEventListener('pointerdown', preventRepeatFocus, true);
+    // A newly exposed seat also handles touchend directly, before click.
+    // Suppress the matching second touch at its real point, before the browser
+    // can retarget the compatibility click to the centre of a different seat.
+    window.addEventListener('touchstart', event => {
+        if (event.touches.length !== 1) return;
+        const touch = event.changedTouches[0];
+        if (touch && repeatsModalClick({x:touch.clientX, y:touch.clientY, type:'touch', time:performance.now()})) {
+            event.preventDefault();
+            event.stopImmediatePropagation();
+        }
+    }, {capture:true, passive:false});
     // WebKit's compatibility mousedown can still focus the underlying seat.
     window.addEventListener('mousedown', preventRepeatFocus, true);
     window.addEventListener('click', event => {

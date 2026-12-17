@@ -4787,6 +4787,30 @@ function validateSortAssignment(assignment) {
             !seats[i] || !ng[student.id].has(seats[i].id)))(assignment);
 }
 
+// Compute the physical sweep before excluding unused seats: empty lanes still count for S parity.
+function numberOrderRoute(colsCount, rowsCount, disabled, startPos, dir, pattern) {
+    const scanOrder = [];
+    if (dir === 'side') {
+        for (let r = 0; r < rowsCount; r++) {
+            let cols = []; for (let c = 0; c < colsCount; c++) cols.push(c);
+            let fromLeft = (startPos === 'left');
+            if (pattern === 's' && r % 2 !== 0) fromLeft = !fromLeft;
+            if (!fromLeft) cols.reverse();
+            cols.forEach(c => scanOrder.push(r * colsCount + c));
+        }
+    } else {
+        let colsToScan = []; for (let c = 0; c < colsCount; c++) colsToScan.push(c);
+        if (startPos === 'right') colsToScan.reverse();
+        colsToScan.forEach((c, index) => {
+            let rows = []; for (let r = 0; r < rowsCount; r++) rows.push(r);
+            if (pattern === 's' && index % 2 !== 0) rows.reverse();
+            rows.forEach(r => scanOrder.push(r * colsCount + c));
+        });
+    }
+
+    return scanOrder.filter(idx => !disabled.has(idx));
+}
+
 function executeSort() {
     closeSortModal(); hideAlert();
     clearManualMoveSelection({ render: false, hideMessage: false });
@@ -4794,26 +4818,7 @@ function executeSort() {
     const dir = getCheckedRadioValue('sort-dir');
     const pattern = getCheckedRadioValue('sort-pattern');
 
-    const scanOrder = [];
-    if (dir === 'side') {
-        for (let r = 0; r < NUM_ROWS; r++) {
-            let cols = []; for (let c = 0; c < NUM_COLS; c++) cols.push(c);
-            let fromLeft = (startPos === 'left');
-            if (pattern === 's' && r % 2 !== 0) fromLeft = !fromLeft;
-            if (!fromLeft) cols.reverse();
-            cols.forEach(c => scanOrder.push(r * NUM_COLS + c));
-        }
-    } else {
-        let colsToScan = []; for (let c = 0; c < NUM_COLS; c++) colsToScan.push(c);
-        if (startPos === 'right') colsToScan.reverse();
-        colsToScan.forEach((c, index) => {
-            let rows = []; for (let r = 0; r < NUM_ROWS; r++) rows.push(r);
-            if (pattern === 's' && index % 2 !== 0) rows.reverse();
-            rows.forEach(r => scanOrder.push(r * NUM_COLS + c));
-        });
-    }
-
-    const validScanOrder = scanOrder.filter(idx => !inactiveSeats.has(idx));
+    const validScanOrder = numberOrderRoute(NUM_COLS, NUM_ROWS, inactiveSeats, startPos, dir, pattern);
     const sortedStudents = [...currentStudents].sort((a, b) => a.id.localeCompare(b.id, undefined, {numeric: true}));
     const tempAssign = new Array(TOTAL_SEATS).fill(null);
     for (let i = 0; i < sortedStudents.length; i++) tempAssign[validScanOrder[i]] = sortedStudents[i];

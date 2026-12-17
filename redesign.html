@@ -6,7 +6,7 @@
 <title>SekiGae｜席替え・新デザイン</title>
 <link rel="stylesheet" href="styles.css?v=20261215-rules-flow">
 <link rel="stylesheet" href="redesign-storage.css?v=20261215-b1">
-<link rel="stylesheet" href="redesign.css?v=20261217-plan-a1">
+<link rel="stylesheet" href="redesign.css?v=20261217-order2">
 <link rel="stylesheet" href="redesign-print.css?v=20261216-controls1">
 <link rel="stylesheet" href="redesign-history.css?v=20261217-plan-a1">
 <style id="print-page-orientation-style" media="print">
@@ -54,23 +54,39 @@
 
 <dialog aria-labelledby="b-sort-title" id="sort-modal-overlay" class="modal-overlay">
     <div class="modal-content">
-        <h2 id="b-sort-title" style="border:none; font-size:1.4em; color: #2c3e50;">番号順の設定</h2>
-        <p style="font-size: 0.9em; color: #666; margin-bottom: 20px;">番号順に並べます。空席は飛ばします。</p>
-        <div class="b-sort-options">
-            <div role="group" aria-label="開始位置（教卓から見て）">
-                <span>開始位置<small>教卓から見て</small></span>
-                <label><input type="radio" name="sort-start" value="left" onchange="updateSortHighlight()" checked> 左端から</label>
-                <label><input type="radio" name="sort-start" value="right" onchange="updateSortHighlight()"> 右端から</label>
+        <h2 id="b-sort-title">番号順の設定</h2>
+        <div class="b-order-layout">
+            <fieldset class="b-order-start">
+                <legend>開始位置 <small>教卓から見て</small></legend>
+                <div class="b-order-cards">
+                    <label class="b-order-card">
+                        <span class="b-order-heading"><input type="radio" name="sort-start" value="left" aria-describedby="b-order-desc-left" checked>左端から</span>
+                        <span class="b-order-figure" id="b-order-left" aria-hidden="true"></span>
+                    </label>
+                    <label class="b-order-card">
+                        <span class="b-order-heading"><input type="radio" name="sort-start" value="right" aria-describedby="b-order-desc-right">右端から</span>
+                        <span class="b-order-figure" id="b-order-right" aria-hidden="true"></span>
+                    </label>
+                </div>
+                <small class="b-order-note" id="b-order-kind">数字は並べる順番</small>
+                <span class="b-order-sr" id="b-order-desc-left"></span>
+                <span class="b-order-sr" id="b-order-desc-right"></span>
+            </fieldset>
+            <div class="b-sort-options">
+                <div role="group" aria-label="並べる方向">
+                    <span>並べる方向</span>
+                    <label><input type="radio" name="sort-dir" value="back" checked>後ろへ（列優先）</label>
+                    <label><input type="radio" name="sort-dir" value="side">横へ（行優先）</label>
+                </div>
+                <div role="group" aria-label="折り返し">
+                    <span>折り返し</span>
+                    <label><input type="radio" name="sort-pattern" value="z" checked>Z型（同じ側から）</label>
+                    <label><input type="radio" name="sort-pattern" value="s">S型（ヘビ型）</label>
+                </div>
             </div>
-            <div role="group" aria-label="並べる方向">
-                <span>並べる方向</span>
-                <label><input type="radio" name="sort-dir" value="back" checked> 後ろへ（列優先）</label>
-                <label><input type="radio" name="sort-dir" value="side"> 横へ（行優先）</label>
-            </div>
-            <div role="group" aria-label="折り返し">
-                <span>折り返し</span>
-                <label><input type="radio" name="sort-pattern" value="z" checked> Z型 (同じ側から)</label>
-                <label><input type="radio" name="sort-pattern" value="s"> S型 (ヘビ型)</label>
+            <div class="b-order-detail" hidden>
+                <strong id="b-order-detail-title"></strong>
+                <span class="b-order-figure" id="b-order-actual" aria-hidden="true"></span>
             </div>
         </div>
         <div class="b-sort-actions">
@@ -880,7 +896,7 @@
     <p id="seat-size-summary" aria-live="polite"></p><p id="seat-size-error" role="alert" hidden></p>
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" onclick="closeSeatSizeModal()">キャンセル</button><button type="button" class="btn" id="seat-size-apply" onclick="applySeatResize()">変更する</button></div>
 </dialog>
-<script src="app.js?v=20261216-grid1" data-grid="redesign"></script>
+<script src="app.js?v=20261217-order2" data-grid="redesign"></script>
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
 <script src="redesign-storage.js?v=20261215-b1"></script>
@@ -889,7 +905,8 @@
 <script src="redesign-shuffle-score.js?v=20261216-grid1"></script>
 <script src="redesign-shuffle-sampling.js?v=20261215-sh1"></script>
 <script src="redesign-shuffle.js?v=20261215-sh1"></script>
-<script src="redesign-arrangement-dialogs.js?v=20261215-arrange1"></script>
+<script src="redesign-order-preview.js?v=20261217-order2"></script>
+<script src="redesign-arrangement-dialogs.js?v=20261217-order2"></script>
 <script src="redesign-history.js?v=20261217-plan-a1"></script>
 </body>
 </html>
