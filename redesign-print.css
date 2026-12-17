@@ -278,9 +278,6 @@
     #print-preview-stage .print-gender-active, #print-preview-stage .print-gender-controls { gap: 8px; }
     #print-preview-stage .print-gender-toggle { width: auto; min-width: 49px; min-height: 34px; padding: 3px 6px; }
     #print-preview-stage .print-gender-controls select { padding: 4px; }
-    #print-preview-stage .print-color-palette { max-height: calc(100dvh - 16px); overflow: auto; }
-    #print-preview-stage .print-color-palette-grid { grid-template-columns: repeat(8,minmax(0,1fr)); gap: 8px; }
-    #print-preview-stage .color-palette-chip { min-width: 0; }
     body.print-mode #print-preview-stage :is(.bp-gap-list,.print-settings-grid) :focus { scroll-margin-block-start: 98px; }
 }
 

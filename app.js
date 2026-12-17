@@ -4057,6 +4057,7 @@ function refreshColorPaletteSwatches() {
 function closeColorPalette(returnFocus = false) {
     const panel = getColorPalettePanel();
     if (!panel) return;
+    if (panel.popover) panel.hidePopover();
     panel.style.display = 'none';
     panel.innerHTML = '';
     panel.style.width = '';
@@ -4090,7 +4091,7 @@ function openColorPalette(index) {
     panel.setAttribute('aria-label', `色${index}を選択`);
     panel.innerHTML = `<div class="main-color-palette-grid">${COLOR_PALETTE_PRESET.map(color => `<button type="button" class="color-palette-chip" data-color="${color}" style="background:${color}" aria-label="${color.toUpperCase()}"></button>`).join('')}</div><div class="main-color-palette-footer"><output>${getColorInput(index)?.value.toUpperCase() || ''}</output><button type="button" class="btn btn-outline color-palette-other">その他</button></div>`;
     panel.style.display = 'block';
-    positionMainColorPalette(panel, anchor);
+    positionColorPalette(panel, anchor);
     anchor.setAttribute('aria-expanded', 'true');
     panel.querySelectorAll('.color-palette-chip').forEach(btn => {
         btn.addEventListener('click', () => applyColorToIndex(index, btn.dataset.color));
@@ -4101,21 +4102,29 @@ function openColorPalette(index) {
     (selected || panel.querySelector('.color-palette-chip'))?.focus();
 }
 
-function positionMainColorPalette(panel, anchor) {
+function positionColorPalette(panel, anchor) {
     if (!panel || !anchor) return;
     const margin = 8;
     const gap = 8;
-    const width = Math.min(360, Math.max(280, window.innerWidth - margin * 2));
-    panel.style.width = `${width}px`;
-    panel.style.left = `${margin}px`;
-    panel.style.top = `${margin}px`;
     const anchorRect = anchor.getBoundingClientRect();
-    const panelRect = panel.getBoundingClientRect();
-    const left = Math.min(Math.max(margin, anchorRect.left), window.innerWidth - panelRect.width - margin);
-    let top = anchorRect.bottom + gap;
-    if (top + panelRect.height > window.innerHeight - margin) top = Math.max(margin, anchorRect.top - panelRect.height - gap);
-    panel.style.left = `${Math.round(left)}px`;
-    panel.style.top = `${Math.round(top)}px`;
+    // The scrollable settings card can clip a viewport-sized fixed popup on iPad.
+    // Fit the six swatches' row and escape the scrolling ancestors when supported.
+    const row = REDESIGN_GRID ? anchor.parentElement.getBoundingClientRect() : null;
+    if (row && panel.showPopover && !panel.matches(':popover-open')) {
+        panel.popover = 'manual';
+        panel.showPopover();
+    }
+    const width = Math.min(360, window.innerWidth - margin * 2, row?.width ?? Infinity);
+    const right = Math.min(window.innerWidth - margin, row?.right ?? Infinity);
+    const left = Math.max(margin, Math.min(anchorRect.left, right - width));
+    panel.style.width = width + 'px';
+    panel.style.left = left + 'px';
+    panel.style.top = margin + 'px';
+    const height = panel.getBoundingClientRect().height;
+    const below = anchorRect.bottom + gap;
+    const above = anchorRect.top - height - gap;
+    const limit = window.innerHeight - height - margin;
+    panel.style.top = Math.max(margin, below <= limit ? below : Math.min(above, limit)) + 'px';
 }
 
 function openNativeColorPicker(index) {
@@ -4307,7 +4316,7 @@ function openPrintColorPalette(index, anchor) {
     palette.setAttribute('aria-label', `色${index}を選択`);
     palette.innerHTML = `<div class="print-color-palette-grid">${COLOR_PALETTE_PRESET.map(color => `<button type="button" class="color-palette-chip" data-color="${color}" style="background:${color}" aria-label="${color.toUpperCase()}"></button>`).join('')}</div><div class="print-color-palette-footer"><output>${getColorInput(index)?.value.toUpperCase() || ''}</output><button type="button" class="btn btn-outline color-palette-other" data-color-index="${index}">その他</button></div>`;
     palette.hidden = false;
-    positionPrintColorPalette(palette, anchor);
+    positionColorPalette(palette, anchor);
     anchor?.setAttribute('aria-expanded', 'true');
     palette.querySelectorAll('.color-palette-chip').forEach(button => button.addEventListener('click', () => {
         const color = button.dataset.color;
@@ -4323,27 +4332,9 @@ function openPrintColorPalette(index, anchor) {
     (selected || palette.querySelector('.color-palette-chip'))?.focus();
 }
 
-function positionPrintColorPalette(palette, anchor) {
-    if (!palette || !anchor) return;
-    const margin = 8;
-    const gap = 8;
-    const width = Math.min(360, Math.max(280, window.innerWidth - margin * 2));
-    palette.style.width = `${width}px`;
-    palette.style.left = `${margin}px`;
-    palette.style.top = `${margin}px`;
-    const anchorRect = anchor.getBoundingClientRect();
-    const paletteRect = palette.getBoundingClientRect();
-    const left = Math.min(Math.max(margin, anchorRect.left), window.innerWidth - paletteRect.width - margin);
-    let top = anchorRect.bottom + gap;
-    if (top + paletteRect.height > window.innerHeight - margin) {
-        top = Math.max(margin, anchorRect.top - paletteRect.height - gap);
-    }
-    palette.style.left = `${Math.round(left)}px`;
-    palette.style.top = `${Math.round(top)}px`;
-}
-
 function closePrintColorPalette(returnFocus = false) {
     document.querySelectorAll('.print-color-palette:not([hidden])').forEach(palette => {
+        if (palette.popover) palette.hidePopover();
         palette.hidden = true;
         palette.innerHTML = '';
         palette.style.width = '';

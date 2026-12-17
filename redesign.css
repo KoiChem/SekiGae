@@ -437,8 +437,14 @@ body.redesign #main-action-controls #candidate-panel .b-decision #btn-cancel-pre
 .redesign #layout-tools .main-color-token-list { display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px; }
 .redesign #layout-tools .main-color-token { width:100%; min-height:38px; border-radius:8px; font-size:14px; }
 .redesign #layout-tools .main-color-token[aria-expanded=true] { outline:2px solid var(--b-blue); outline-offset:2px; }
-.redesign #layout-tools .main-color-palette { max-width:calc(100vw - 16px); max-height:calc(var(--app-viewport-height,100dvh) - 16px); overflow:auto; }
-.redesign #layout-tools .main-color-palette-grid { gap:8px; grid-template-columns:repeat(auto-fit,minmax(32px,1fr)); }
+.redesign :is(#color-palette-panel,#ps-color-palette) {
+    inset:auto; max-width:calc(100vw - 16px); max-height:calc(var(--app-viewport-height,100dvh) - 16px);
+    overflow:auto; overscroll-behavior:contain;
+}
+.redesign :is(#color-palette-panel,#ps-color-palette) :is(.main-color-palette-grid,.print-color-palette-grid) {
+    display:grid; grid-template-columns:repeat(6,minmax(0,1fr)); gap:8px;
+}
+.redesign :is(#color-palette-panel,#ps-color-palette) .color-palette-chip { min-width:0; min-height:38px; }
 .redesign #layout-tools .seat-layout-table { table-layout:fixed; width:100%; min-width:0; font-size:13px !important; margin:0 !important; }
 .redesign #layout-tools .seat-layout-table :is(th,td) { border:0 !important; padding:4px !important; text-align:center !important; }
 .redesign #layout-tools .seat-layout-table :is(th,td):first-child { width:22% !important; text-align:left !important; white-space:nowrap; font-weight:600; }
@@ -801,7 +807,6 @@ body.redesign #main-action-controls #candidate-panel .b-decision #btn-cancel-pre
     .redesign .b-work .roster-options { display:flex; }
     .redesign .b-work .roster-options details { width:100%; }
     .redesign .b-work .roster-options .soft-score-table :is(th,td) { font-size:12px; }
-    .redesign .b-scroller .main-color-palette-grid { gap:8px; }
 }
 @media (max-width:470px), (min-width:761px) and (max-width:835px) {
     .redesign .b-brand span { display:none; }
