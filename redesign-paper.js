@@ -72,14 +72,17 @@
     const render=renderPrintLayout;
     renderPrintLayout=function(focusGap=null) {
         render(focusGap);
-        const page=root.querySelector('.print-page');
-        if(!page) return;
+        const desk=root.querySelector('.print-desk-class');
+        if(!desk) return;
+        const title=desk.querySelector('.print-class-name-in-desk');
+        title.textContent=getCurrentClassName()||'';
         const memo=getSelectedHistoryMemoForDesk();
         if(memo && !omitOversizeMemo) {
-            const footer=document.createElement('div');
-            footer.className='print-history-note';
-            footer.textContent=memo;
-            page.append(footer);
+            const note=document.createElement('div');
+            note.className='print-history-note';
+            note.textContent=memo;
+            desk.classList.add('bp-desk-with-note');
+            desk.append(note);
         }
         const cfg=getRenderConfig();
         issues=contrast.analyze(cfg,inactiveSeats,getGenderBorderStyle).issues;
@@ -94,29 +97,29 @@
     fitPrintDeskClassName=function() {
         const label=root.querySelector('.print-class-name-in-desk');
         if(!label) return;
-        const cls=getCurrentClassName()||'';
-        if (label.textContent!==cls || label.firstElementChild) label.textContent=cls;
+        const desk=label.parentElement;
         const ctx=getSeatMeasureCtx(), family=getComputedStyle(label).fontFamily;
         ctx.font='bold 100px '+family;
-        const natural=cls ? ctx.measureText(cls).width : 0;
-        label.style.fontSize=Math.min(16,100*Math.max(1,label.clientWidth-2)/Math.max(1,natural))+'px';
-        const memo=root.querySelector('.print-history-note');
+        const natural=ctx.measureText(label.textContent).width;
+        const titlePx=Math.min(16,100*Math.max(1,label.clientWidth-2)/Math.max(1,natural));
+        // The two labels share this base. The memo is always 0.8em, even for a fitted class name.
+        const setSize=px=>{desk.style.fontSize=px+'px';};
+        setSize(titlePx);
         oversizedMemo=false;
+        const memo=desk.querySelector('.print-history-note');
         if(!memo) return;
-        memo.style.fontSize='10pt';
         const fits=()=>memo.scrollHeight<=memo.clientHeight+1 && memo.scrollWidth<=memo.clientWidth+1;
-        if(!fits()) {
-            memo.style.fontSize='8pt';
-            if(!fits()) oversizedMemo=true;
-            else {
-                let lo=8, hi=10;
-                for(let i=0;i<7;i++) {
-                    const mid=(lo+hi)/2; memo.style.fontSize=mid+'pt';
-                    if(fits()) lo=mid; else hi=mid;
-                }
-                memo.style.fontSize=lo+'pt';
-            }
+        if(fits()) return;
+        // Imported memos can exceed today's input limit. Never shrink a normal title just to print tiny text;
+        // prefer the existing print-only omit/retry path once the memo would need to go below 8pt.
+        let lo=Math.min(titlePx,(8*96/72)/.8), hi=titlePx;
+        setSize(lo);
+        if(!fits()) {oversizedMemo=true;return;}
+        for(let i=0;i<7;i++) {
+            const mid=(lo+hi)/2;setSize(mid);
+            if(fits()) lo=mid; else hi=mid;
         }
+        setSize(lo);
     };
 
     const fitSeats=fitAllPrintSeatsSync;
@@ -198,7 +201,7 @@
             smallList.textContent=v;
             expandSmall.textContent='該当する'+small.length+'席をすべて見る';
         }
-        if(oversizedMemo) messages.push('履歴メモが2行に収まりません。短くするか、今回の印刷から外してください。');
+        if(oversizedMemo) messages.push('履歴メモが教卓枠の2行に収まりません。短くするか、今回の印刷から外してください。');
         if(omitOversizeMemo) messages.push('今回は履歴メモを用紙と保存候補名から外しています。');
         if(issues.length) {
             const labels=SEAT_LAYOUT_FIXED_META.filter(f=>issues.some(i=>i.key===f.key)).map(f=>f.label);
@@ -225,7 +228,7 @@
         if(error || !oversizedMemo) return error;
         restorePrintScreenState();
         document.body.classList.add('bp-print-memo-blocked');
-        return '履歴メモが用紙に収まりません。印刷プレビューでメモを外すか、履歴のメモを短くしてください。';
+        return '履歴メモが教卓枠に収まりません。印刷プレビューでメモを外すか、履歴のメモを短くしてください。';
     };
     window.addEventListener('afterprint',()=>document.body.classList.remove('bp-print-memo-blocked'));
     function resetSession() {

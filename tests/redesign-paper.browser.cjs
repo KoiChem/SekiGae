@@ -48,9 +48,27 @@ const title='架空組', memo='この配置のテストメモ', raw='マルテ�
         await go('#btn-open-print');await ready();
         assert.equal(await page.locator('#print-class-name-in-desk').textContent(),title);
         assert.equal(await page.locator('.print-history-note').textContent(),memo);
+        async function checkDesk(note=memo) {
+            const d=await page.locator('#print-root .print-desk').evaluate(desk=>{
+                const title=desk.querySelector('.print-class-name-in-desk'), memo=desk.querySelector('.print-history-note');
+                const box=desk.getBoundingClientRect(), a=title.getBoundingClientRect(), b=memo?.getBoundingClientRect();
+                const font=el=>parseFloat(getComputedStyle(el).fontSize);
+                return {inside:!!memo, text:memo?.textContent, classPx:font(title), memoPx:memo && font(memo),
+                    stacked:b && a.bottom<=b.top+.25, enclosed:b && b.bottom<=box.bottom && b.left>=box.left && b.right<=box.right,
+                    elsewhere:!!document.querySelector('#print-root .print-page > .print-history-note')};
+            });
+            assert.equal(d.elsewhere,false,'memo must not leave a footer');
+            assert.equal(d.inside,!!note,'memo only in the desk');
+            if(note) {
+                assert.equal(d.text,note); assert.ok(d.stacked && d.enclosed,'two readable lines inside the desk');
+                assert.ok(Math.abs(d.memoPx/d.classPx-.8)<.001,`size ratio: ${JSON.stringify(d)}`);
+            }
+            return d.classPx;
+        }
         for(const direction of ['landscape','portrait']){
             await page.locator('input[value='+direction+'][name=print-orientation]').check();await ready();
             for(let n=0;n<2;n++){
+                await checkDesk();
                 const selected=await names.first().textContent();
                 assert.equal(selected,'マルティネス\nアレハンドロ・海斗');
                 assert.equal(await names.nth(1).textContent(),'久・田　光');
@@ -61,6 +79,14 @@ const title='架空組', memo='この配置のテストメモ', raw='マルテ�
                 await go('#btn-print-view-toggle');await ready();
             }
         }
+        const normalSize=await checkDesk();
+        await page.evaluate(title=>{appData.classes.find(c=>c.id===appData.currentClassId).name=title;
+            document.getElementById('class-name-input').value=title; renderPrintLayout();}, '架空の長いクラス名'.repeat(6));
+        await ready();
+        assert.ok(await checkDesk()<normalSize,'memo must follow the actually fitted class name');
+        await page.evaluate(title=>{appData.classes.find(c=>c.id===appData.currentClassId).name=title;
+            document.getElementById('class-name-input').value=title; renderPrintLayout();}, title);
+        await ready();
         const ink=()=>names.first().evaluate(el=>getComputedStyle(el).color);
         assert.equal(await ink(),'rgb(255, 255, 255)');
         await go('#bp-print-dark');assert.equal(await ink(),'rgb(31, 41, 55)');
@@ -72,8 +98,9 @@ const title='架空組', memo='この配置のテストメモ', raw='マルテ�
         await page.evaluate(()=>{histories[0].memo='取り込んだ長すぎるメモ'.repeat(300);renderPrintLayout();});
         await page.locator('#bp-print-memo').waitFor();
         let text=await paperText(page);
-        assert.ok(text.includes('履歴メモが用紙に収まりません'));assert.ok(!text.includes('X01'));
+        assert.ok(text.includes('履歴メモが教卓枠に収まりません'));assert.ok(!text.includes('X01'));
         await go('#bp-print-memo');await ready();
+        await checkDesk('');
         text=await paperText(page);
         assert.ok(text.includes('X01'));assert.ok(!text.includes('取り込んだ長すぎる'));
         assert.equal(await page.evaluate(()=>buildPrintFilenameBase()),title);
