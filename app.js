@@ -435,7 +435,7 @@ function getRosterCellLocation(td) {
     const tbody = tr?.parentElement;
     if (!tbody || tbody.tagName !== 'TBODY') return null;
     const rowIndex = Array.from(tbody.rows).indexOf(tr);
-    const cellIndex = Array.from(tr.cells).indexOf(td);
+    const cellIndex = Array.from(tr.querySelectorAll('td[contenteditable="true"]')).indexOf(td);
     return rowIndex >= 0 && cellIndex >= 0 && cellIndex < 7 ? { rowIndex, cellIndex } : null;
 }
 
@@ -477,6 +477,10 @@ function pushRosterUndoSnapshot(label, focus = null, rows = readRosterTableRows(
 }
 
 function updateRosterDeleteModeUi() {
+    if (REDESIGN_GRID) {
+        SekiRoster.setDeleteMode(getRosterTableBody(), rosterDeleteMode);
+        return;
+    }
     const button = document.getElementById('btn-roster-delete-mode');
     const label = rosterDeleteMode ? '行削除を無効にする' : '行削除を有効にする';
     if (button) {
@@ -636,8 +640,7 @@ function focusRosterEditableCell(rowIndex, cellIndex) {
     const tbody = document.querySelector('#students-table tbody');
     if (!tbody || rowIndex < 0 || rowIndex >= tbody.rows.length) return;
     const tr = tbody.rows[rowIndex];
-    if (cellIndex < 0 || cellIndex >= tr.cells.length || cellIndex >= 7) return;
-    const td = tr.cells[cellIndex];
+    const td = tr.querySelectorAll('td[contenteditable="true"]')[cellIndex];
     if (!td || td.contentEditable !== 'true') return;
     td.focus();
     const range = document.createRange();
@@ -659,7 +662,7 @@ function onStudentsTableKeydown(e) {
     if (!tbody || tbody.tagName !== 'TBODY' || !hostTable || tbody.parentElement !== hostTable) return;
 
     const rowIndex = Array.from(tbody.rows).indexOf(tr);
-    const cellIndex = Array.from(tr.cells).indexOf(td);
+    const cellIndex = Array.from(tr.querySelectorAll('td[contenteditable="true"]')).indexOf(td);
     if (cellIndex < 0 || cellIndex > 6) return;
 
     const rowsLen = tbody.rows.length;
@@ -4508,10 +4511,12 @@ function addRowToTable(data = {id:'', name:'', kana:'', gender:'', attr1:'', att
     btn.title = '削除';
     btn.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg>';
     btn.disabled = !rosterDeleteMode;
-    btn.onclick = () => deleteRosterTableRow(tr);
+    btn.onclick = REDESIGN_GRID ? () => SekiRoster.confirmRemove(tr, btn) : () => deleteRosterTableRow(tr);
     opTd.appendChild(btn);
-    tr.appendChild(opTd);
+    if (REDESIGN_GRID && rosterDeleteMode) tr.insertBefore(opTd, editableCells.kana);
+    else tr.appendChild(opTd);
     tbody.appendChild(tr);
+    if (REDESIGN_GRID) SekiRoster.labelRow(tr);
     validateFlagsCell(editableCells.flags);
 }
 

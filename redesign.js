@@ -194,6 +194,7 @@
     let rawEditing = false;
     let lastPreview = '';
     const rosterScroll = one('.roster-scroll');
+    SekiRoster.initSizing(rosterScroll);
     const pasteFrame = one('.b-paste-frame');
     function updateRange() {
         const onTable = students.dataset.view === 'edit';
@@ -203,13 +204,24 @@
         const row = rows[0];
         one('.b-list-bottom').hidden = !total || (!onTable && preview.hidden);
         if (!row || !container.clientHeight) return;
-        const rowHeight = row.getBoundingClientRect().height;
-        if (rowHeight <= 0) return;
-        const top = container.scrollTop;
+        // A long value can wrap while editing. Locate visible rows by their
+        // real positions so the range does not assume equal heights.
+        const box = container.getBoundingClientRect();
         const header = onTable ? one('#students-table thead').offsetHeight : 0;
-        const begin = Math.min(total, Math.floor(top / rowHeight) + 1);
-        const end = Math.min(total, Math.ceil((top + container.clientHeight - header)/rowHeight));
+        const firstAfter = y => {
+            let low = 0, high = total;
+            while (low < high) {
+                const mid = (low + high) >>> 1;
+                if (rows[mid].getBoundingClientRect().bottom <= y) low = mid + 1;
+                else high = mid;
+            }
+            return Math.min(total, low + 1);
+        };
+        const begin = firstAfter(box.top + header), end = firstAfter(box.bottom - 1);
         set('roster-range', begin + '–' + Math.max(begin, end) + ' / ' + total + '行');
+    }
+    for (const event of ['focusin','focusout','input']) {
+        rosterScroll.addEventListener(event, () => requestAnimationFrame(updateRange));
     }
     [rosterScroll,preview].forEach(el => {
         el.addEventListener('scroll', updateRange, {passive:true});

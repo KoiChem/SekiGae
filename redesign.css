@@ -213,18 +213,21 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
 #paste-preview:focus-visible { outline:2px solid var(--b-blue); outline-offset:-2px; }
 #paste-preview,.redesign .roster-scroll { scrollbar-width:thin; scrollbar-color:#9ab0cb #edf2f7; }
 .redesign .roster-scroll { flex:1 1 0; min-height:0; height:auto; scroll-padding-top:44px; }
-.redesign #students-table { border-collapse:separate; border-spacing:0; width:100%; font-size:14px; }
-.redesign #students-table :is(th,td) { padding:2px 10px; height:36px; border:0; border-right:1px solid var(--b-line); border-bottom:1px solid var(--b-line); }
+.redesign #students-table { border-collapse:separate; border-spacing:0; table-layout:fixed; width:var(--roster-width,48rem); min-width:0; font-size:14px; }
+.redesign #students-table :is(th,td) { padding:2px 7px; height:36px; overflow:hidden; text-overflow:ellipsis; border:0; border-right:1px solid var(--b-line); border-bottom:1px solid var(--b-line); }
 .redesign #students-table th { height:44px; background:#f0f5fa; color:var(--b-sub); font-weight:600; }
-.redesign #students-table th:nth-child(1) { width:9%; }
-.redesign #students-table th:nth-child(2) { width:19%; }
-.redesign #students-table th:nth-child(3) { width:22%; }
-.redesign #students-table th:nth-child(4) { width:8%; }
-.redesign #students-table th:nth-child(5),.redesign #students-table th:nth-child(6) { width:11%; }
-.redesign #students-table td:first-child { font-weight:600; }
-.redesign #students-table :is(th,td).col-actions { text-align:center; padding:3px 5px; border-right:0; width:44px; }
-.redesign #students-table tbody tr:focus-within td:not(:focus,.input-error) { background:#f0f6ff; }
-.redesign #students-table td[contenteditable]:focus { background:#e8f2ff; }
+.redesign #students-table :is(th,td):first-child { padding-inline:5px; font-weight:600; }
+.redesign #students-table :is(th,td).col-actions { text-align:center; padding:0 3px; width:44px; }
+.redesign #students-table:not(.roster-removing) .col-actions { display:none; }
+.redesign #students-table .btn-icon-trash { width:36px; height:36px; border-radius:7px; color:#9b4036; border-color:#d9bdba; }
+.redesign #students-table tbody tr:nth-child(even) td:not(.input-error) { background:#f3f7fb; }
+.redesign #students-table tbody tr:focus-within td:not(.input-error) { background:#e3effc; }
+.redesign #students-table td.roster-open-value { white-space:pre-wrap; overflow-wrap:anywhere; }
+.redesign #students-table td[contenteditable]:focus { outline:2px solid #1b68ae; outline-offset:-2px; }
+.redesign #students-table :is(td.input-error,td.input-error:focus) { background:#fff1f1; }
+.redesign #students-table button:focus-visible { outline:2px solid #1b68ae; outline-offset:0; }
+.redesign #btn-roster-delete-mode[aria-pressed=true] { background:#fff0ec; border-color:#ba6b5b; color:#843325; }
+.redesign #app-dialog.roster-remove-confirm { max-height:calc(100dvh - 24px); overflow:auto; }
 .redesign .b-list-bottom { justify-content:flex-end; background:#f1f5f9; color:var(--b-sub); min-height:38px; padding:6px 13px; border-top:1px solid var(--b-line); font-size:13px; font-weight:600; }
 .redesign #roster-columns { display:grid; gap:6px; color:var(--b-ink); margin:0; font-size:15px; line-height:1.8; }
 .redesign #roster-columns div { display:flex; gap:10px; align-items:start; }

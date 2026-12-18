@@ -1,0 +1,53 @@
+// Synthetic data and isolated browser contexts only. Optional SEKI_PUBLIC=1 verifies deployed UI.
+const assert = require('node:assert/strict');
+const path = require('node:path');
+const { chromium, webkit } = require('playwright');
+(async () => {
+    const browser = process.env.SEKI_WEBKIT ? await webkit.launch({executablePath:process.env.SEKI_WEBKIT_PATH}) : await chromium.launch({channel:'chrome'});
+    try {
+        for (const [width,height] of [[390,844],[900,1440],[1440,900]]) {
+            const p = await browser.newPage({viewport:{width,height},locale:'ja-JP'});
+            const errors=[]; p.on('pageerror',e=>errors.push(e.message));
+            const url=process.env.SEKI_PUBLIC ? 'https://koichem.github.io/SekiGae/redesign.html' : 'https://ui.test/redesign.html';
+            if (!process.env.SEKI_PUBLIC) await p.route('https://ui.test/**', route=>{
+                const name=new URL(route.request().url()).pathname.slice(1);
+                if (!/^[\w.-]+$/.test(name)) return route.abort();
+                return route.fulfill({path:path.join(__dirname,'..',name)});
+            });
+            await p.goto(url);
+            const names=['架空 花子','架空 花子','架空 太郎'];
+            await p.locator('#import-tsv').fill(names.map((n,i)=>['2F0'+(i+1),n,'かな','', '部','委員',''].join('\t')).join('\n'));
+            await p.locator('#btn-roster-import').click();
+            const mode=p.locator('#btn-roster-delete-mode'), rows=p.locator('#students-table tbody tr');
+            const row=i=>rows.nth(i), cell=(r,c)=>row(r).locator('td[contenteditable=true]').nth(c);
+            assert.equal(await mode.innerText(),'行を削除');
+            assert.equal(await row(0).locator('.btn-icon-trash').isVisible(),false);
+            const columnWidths=()=>row(0).locator('[contenteditable]').evaluateAll(a=>a.map(c=>c.getBoundingClientRect().width));
+            const bg=loc=>loc.evaluate(e=>getComputedStyle(e).backgroundColor);
+            assert.notEqual(await bg(cell(0,2)),await bg(cell(1,2)));
+            await mode.click();
+            assert.equal(await mode.getAttribute('aria-pressed'),'true');
+            assert.equal(await row(1).locator('td').nth(2).locator('button').count(),1);
+            const target=row(1).locator('.btn-icon-trash');
+            const end=await target.boundingBox(); assert.ok(end.x+end.width<=width,'trash initially reachable beside the name');
+            const widths=await columnWidths(), updated='架空 花子・名前変更'.repeat(8);
+            await cell(1,1).fill(updated);
+            assert.deepEqual(await columnWidths(),widths,'typing does not resize columns');
+            await target.click();
+            assert.ok((await p.locator('#app-dialog-message').innerText()).includes('2F02'));
+            assert.ok((await p.locator('#app-dialog-message').innerText()).includes(updated));
+            assert.equal(await p.evaluate(()=>document.activeElement.id),'app-dialog-cancel');
+            await p.keyboard.press('Escape');
+            assert.equal(await rows.count(),3); assert.ok(await target.evaluate(e=>document.activeElement===e));
+            await target.click(); await p.locator('#app-dialog-ok').click();
+            assert.equal(await rows.count(),2);
+            assert.equal(await cell(1,0).innerText(),'2F03');
+            await p.locator('#btn-undo-roster').click();
+            assert.equal(await cell(1,0).innerText(),'2F02'); assert.equal(await cell(1,1).innerText(),updated);
+            await cell(0,6).focus(); await p.keyboard.press('ArrowDown');
+            assert.ok(await cell(1,6).evaluate(e=>document.activeElement===e));
+            assert.deepEqual(errors,[]); await p.close();
+            console.log(width+'x'+height+' passed');
+        }
+    } finally { await browser.close(); }
+})().catch(e=>{console.error(e);process.exitCode=1;});
