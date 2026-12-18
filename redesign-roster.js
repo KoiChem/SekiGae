@@ -46,8 +46,8 @@ const SekiRoster = (() => {
         const table=scroll.querySelector('table'), tbody=table.tBodies[0];
         const headers=[...table.tHead.rows[0].cells].filter(c=>!c.classList.contains('col-actions'));
         const context=document.createElement('canvas').getContext('2d');
-        // Sizes are in font ems. Reserve more for names/notes, never size a column to a lone long value.
-        const min=[3.6,7.5,7,3.1,4.7,4.7,6], max=[6.2,14,16,4,12,12,18];
+        // Natural widths for ID, gender and attributes; name/kana reserve a fixed text area.
+        const min=[3.6,0,0,3.1,4.7,4.7,6], max=[6.2,0,0,4,12,12,18];
         let sizes=min.slice(), pending=0, needsMeasure=true;
         function layout() {
             pending=0;
@@ -66,11 +66,17 @@ const SekiRoster = (() => {
                 needsMeasure=false;
             }
             const widths=sizes.slice(), action=table.classList.contains('roster-removing')?44:0;
-            if(scroll.clientWidth<600) { widths[0]=Math.min(widths[0],5.4); widths[1]=Math.min(widths[1],10.5); }
+            for (const [i, chars] of [[1,6.5],[2,8.5]]) {
+                const style=getComputedStyle(headers[i]);
+                const inset=['paddingLeft','paddingRight','borderLeftWidth','borderRightWidth']
+                    .reduce((px, side)=>px+parseFloat(style[side]),0);
+                widths[i]=chars+inset/em;
+            }
+            if (scroll.clientWidth<600) widths[0]=Math.min(widths[0],5.4);
             let free=(scroll.clientWidth-action)/em-widths.reduce((a,b)=>a+b,0);
-            // Distribute spare space among text fields only, up to their caps.
-            for (let step=0;step<5 && free>0.05;step++) {
-                const keys=[1,2,4,5,6].filter(i=>widths[i]<max[i]-0.01);
+            // Spare space helps attributes, without stretching the name/kana columns.
+            for (let step=0;step<3 && free>0.05;step++) {
+                const keys=[4,5,6].filter(i=>widths[i]<max[i]-0.01);
                 if (!keys.length) break;
                 const share=free/keys.length;
                 for(const i of keys) {const add=Math.min(share,max[i]-widths[i]); widths[i]+=add; free-=add;}

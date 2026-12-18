@@ -16,13 +16,23 @@ const { chromium, webkit } = require('playwright');
             });
             await p.goto(url);
             const names=['架空 花子','架空 花子','架空 太郎'];
-            await p.locator('#import-tsv').fill(names.map((n,i)=>['2F0'+(i+1),n,'かな','', '部','委員',''].join('\t')).join('\n'));
+            await p.locator('#import-tsv').fill(names.map((n,i)=>['2F0'+(i+1),n,'かくう はなこ','', '部','委員',''].join('\t')).join('\n'));
             await p.locator('#btn-roster-import').click();
             const mode=p.locator('#btn-roster-delete-mode'), rows=p.locator('#students-table tbody tr');
             const row=i=>rows.nth(i), cell=(r,c)=>row(r).locator('td[contenteditable=true]').nth(c);
             assert.equal(await mode.innerText(),'行を削除');
             assert.equal(await row(0).locator('.btn-icon-trash').isVisible(),false);
             const columnWidths=()=>row(0).locator('[contenteditable]').evaluateAll(a=>a.map(c=>c.getBoundingClientRect().width));
+            const visibleTextBudgets = () => row(0).locator('[contenteditable]').evaluateAll(a=>[1,2].map(i=>{
+                const c=a[i], s=getComputedStyle(c);
+                return (c.getBoundingClientRect().width-parseFloat(s.paddingLeft)-parseFloat(s.paddingRight)
+                    -parseFloat(s.borderLeftWidth)-parseFloat(s.borderRightWidth))/parseFloat(s.fontSize);
+            }));
+            // Width means usable fullwidth-glyph space, excluding padding and border.
+            await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+            const budget=await visibleTextBudgets();
+            assert.ok(Math.abs(budget[0]-6.5)<0.15 && Math.abs(budget[1]-8.5)<0.15,
+                'expected name/kana budgets ~6.5/8.5 em at '+width+'px, got '+budget.join('/'));
             const bg=loc=>loc.evaluate(e=>getComputedStyle(e).backgroundColor);
             assert.notEqual(await bg(cell(0,2)),await bg(cell(1,2)));
             // Ensure the mode's width redistribution is settled in the click turn itself.
@@ -32,6 +42,7 @@ const { chromium, webkit } = require('playwright');
             });
             await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
             assert.deepEqual(await columnWidths(),afterToggle,'no delayed mode resize');
+            assert.deepEqual(await visibleTextBudgets(),budget,'delete mode keeps name/kana budgets');
             assert.equal(await mode.getAttribute('aria-pressed'),'true');
             assert.equal(await row(1).locator('td').nth(2).locator('button').count(),1);
             const target=row(1).locator('.btn-icon-trash');
