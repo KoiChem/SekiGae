@@ -605,3 +605,33 @@
     #bp-gaps .sg-picker { padding-bottom:6px; }
     #bp-gaps .sg-target { margin-bottom:4px; }
 }
+
+/* Physical paper only. Keep the room together, with the history below it in either view. */
+body.redesign #print-root .print-page {display:flex; flex-direction:column;}
+body.redesign #print-root .print-classroom {flex:1 1 0; min-height:0; height:auto; justify-content:center;}
+body.redesign #print-root .print-desk-row {flex:none;}
+body.redesign #print-root .print-class-name-in-desk {letter-spacing:normal;}
+body.redesign #print-root .print-history-note {
+    flex:none; margin:1.5mm 1.5mm 0; padding-top:1.5mm; border-top:.4pt solid #b7bec5;
+    color:#374151; font-size:10pt; line-height:1.25; max-height:2.5em; box-sizing:content-box;
+    white-space:pre-line; overflow-wrap:anywhere; overflow:hidden; text-align:left;
+}
+body.redesign #print-root .seat-fixed-row[data-row-key=name] .seat-fixed-text {white-space:pre;}
+body.redesign #print-root .seat-fixed-text.bp-name-two {line-height:1.15; text-align:center;}
+body.redesign #print-root.print-dark-ink .seat-fixed-text {color:#1f2937 !important;}
+@media screen {
+    #print-preview-stage #print-advice .bp-print-option {
+        display:block; min-height:36px; max-width:100%; margin-top:7px; padding:5px 11px;
+        color:#303a48; background:#fff; border:1px solid #7b8590; font-size:.84rem; white-space:normal;
+    }
+}
+
+@media screen {
+    #print-advice .bp-small-seats { margin-top:5px; }
+    #print-advice .bp-small-seats summary { cursor:pointer; padding-block:4px; text-decoration:underline; }
+}
+@media print {
+    body.redesign.bp-print-memo-blocked:not(.print-sheet-ready)::before {
+        content:"印刷を中止しました。履歴メモが用紙に収まりません。印刷プレビューでメモを外すか、履歴のメモを短くしてください。";
+    }
+}

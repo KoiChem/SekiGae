@@ -32,7 +32,7 @@ print(json.dumps([len(pages), round(float(box.width)), round(float(box.height)),
         page.on('pageerror', e => errors.push(e.message));
         await page.route('**/*', route => {
             const u = new URL(route.request().url());
-            if (u.host !== 'print.test' || !/^\/(?:redesign(?:-[a-z]+)?\.(?:html|js|css)|app\.js|styles\.css)$/.test(u.pathname)) return route.abort();
+            if (u.host !== 'print.test' || !/^\/(?:redesign(?:-[a-z]+)*\.(?:html|js|css)|app\.js|styles\.css)$/.test(u.pathname)) return route.abort();
             return route.fulfill({ path: path.join(__dirname, '..', u.pathname) });
         });
         const go = selector => page.locator(selector).click();
