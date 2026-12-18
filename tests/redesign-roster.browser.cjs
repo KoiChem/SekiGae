@@ -25,7 +25,13 @@ const { chromium, webkit } = require('playwright');
             const columnWidths=()=>row(0).locator('[contenteditable]').evaluateAll(a=>a.map(c=>c.getBoundingClientRect().width));
             const bg=loc=>loc.evaluate(e=>getComputedStyle(e).backgroundColor);
             assert.notEqual(await bg(cell(0,2)),await bg(cell(1,2)));
-            await mode.click();
+            // Ensure the mode's width redistribution is settled in the click turn itself.
+            const afterToggle=await mode.evaluate(b=>{
+                b.click();
+                return [...document.querySelector('#students-table tbody tr').querySelectorAll('[contenteditable]')].map(c=>c.getBoundingClientRect().width);
+            });
+            await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+            assert.deepEqual(await columnWidths(),afterToggle,'no delayed mode resize');
             assert.equal(await mode.getAttribute('aria-pressed'),'true');
             assert.equal(await row(1).locator('td').nth(2).locator('button').count(),1);
             const target=row(1).locator('.btn-icon-trash');

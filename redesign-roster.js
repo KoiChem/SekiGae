@@ -10,11 +10,13 @@ const SekiRoster = (() => {
         const btn=tr.querySelector('.btn-icon-trash');
         if (btn && !btn.disabled) btn.setAttribute('aria-label',identity(tr)+'：編集表から外す');
     }
+    let fitToggledTable = null;
     function setDeleteMode(tbody, enabled) {
         const table=tbody?.closest('table');
         if (!table) return;
         const button=document.getElementById('btn-roster-delete-mode');
         button.setAttribute('aria-pressed',String(enabled));
+        const changed=table.classList.contains('roster-removing')!==enabled;
         table.classList.toggle('roster-removing',enabled);
         for (const row of tbody.rows) {
             const action=row.querySelector('.col-actions');
@@ -24,6 +26,7 @@ const SekiRoster = (() => {
             btn.disabled=!enabled;
             if (enabled) labelRow(row);
         }
+        if (changed) fitToggledTable?.();
     }
     async function confirmRemove(tr, btn) {
         const body=tr.parentElement, i=tr.sectionRowIndex, label=identity(tr);
@@ -79,7 +82,8 @@ const SekiRoster = (() => {
         const schedule=(measure=false)=>{needsMeasure ||= measure;if (!pending) pending=requestAnimationFrame(layout);};
         // Observe row-list changes (load/import/undo), never text mutations while typing.
         new MutationObserver(()=>schedule(true)).observe(tbody,{childList:true});
-        new MutationObserver(()=>schedule()).observe(table,{attributes:true,attributeFilter:['class']});
+        // Include/remove the action width before the very next interaction, not one frame later.
+        fitToggledTable=()=>{if(pending) cancelAnimationFrame(pending);layout();};
         let previousWidth=-1;
         new ResizeObserver(()=>{if(scroll.clientWidth!==previousWidth){previousWidth=scroll.clientWidth;schedule();}}).observe(scroll);
         // Keep an edited long cell expanded for this draft row's lifetime.
