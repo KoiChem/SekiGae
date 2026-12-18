@@ -46,8 +46,10 @@ const SekiRoster = (() => {
         const table=scroll.querySelector('table'), tbody=table.tBodies[0];
         const headers=[...table.tHead.rows[0].cells].filter(c=>!c.classList.contains('col-actions'));
         const context=document.createElement('canvas').getContext('2d');
-        // Natural widths for ID, gender and attributes; name/kana reserve a fixed text area.
-        const min=[3.6,0,0,3.1,4.7,4.7,6], max=[6.2,0,0,4,12,12,18];
+        // Name/kana are usable text widths (no padding/borders). Other columns include padding.
+        const min=[3.6,6.5,8.5,3.1,4.7,4.7,6], max=[6.2,11,16,4,12,12,18];
+        const measurePadding=[12,0,0,16,16,16,16];
+        const shortLandscape=matchMedia('(orientation: landscape) and (max-height: 540px)');
         let sizes=min.slice(), pending=0, needsMeasure=true;
         function layout() {
             pending=0;
@@ -60,20 +62,25 @@ const SekiRoster = (() => {
                     for (const row of tbody.rows) fields(row).forEach((c,j)=>{
                         // Once capped, the remainder of a long value cannot widen its column.
                         if (sizes[j]<max[j]) sizes[j]=Math.min(max[j],Math.max(sizes[j],
-                            (context.measureText(c.textContent.slice(0,96)).width+(j===0?12:16))/em));
+                            (context.measureText(c.textContent.slice(0,96)).width+measurePadding[j])/em));
                     });
                 }
                 needsMeasure=false;
             }
             const widths=sizes.slice(), action=table.classList.contains('roster-removing')?44:0;
-            for (const [i, chars] of [[1,6.5],[2,8.5]]) {
+            const available=scroll.clientWidth;
+            // Use the actual table viewport, not the window width (desktop has a sidebar).
+            const caps=available<480?[7.5,10.5]
+                :available<760 || (available<960 && shortLandscape.matches)?[8.5,11.5]
+                :available<960?[9.5,13.5]:[11,16];
+            for (const i of [1,2]) {
                 const style=getComputedStyle(headers[i]);
                 const inset=['paddingLeft','paddingRight','borderLeftWidth','borderRightWidth']
                     .reduce((px, side)=>px+parseFloat(style[side]),0);
-                widths[i]=chars+inset/em;
+                widths[i]=Math.min(widths[i],caps[i-1])+inset/em;
             }
-            if (scroll.clientWidth<600) widths[0]=Math.min(widths[0],5.4);
-            let free=(scroll.clientWidth-action)/em-widths.reduce((a,b)=>a+b,0);
+            if (available<600) widths[0]=Math.min(widths[0],5.4);
+            let free=(available-action)/em-widths.reduce((a,b)=>a+b,0);
             // Spare space helps attributes, without stretching the name/kana columns.
             for (let step=0;step<3 && free>0.05;step++) {
                 const keys=[4,5,6].filter(i=>widths[i]<max[i]-0.01);
@@ -88,10 +95,16 @@ const SekiRoster = (() => {
         const schedule=(measure=false)=>{needsMeasure ||= measure;if (!pending) pending=requestAnimationFrame(layout);};
         // Observe row-list changes (load/import/undo), never text mutations while typing.
         new MutationObserver(()=>schedule(true)).observe(tbody,{childList:true});
+        // Apply committed edits on roster reentry, even if both tab switches occur between frames.
+        const tab=scroll.closest('.tab-content');
+        new MutationObserver(()=>{
+            if (tab.classList.contains('active')) schedule(true);
+        }).observe(tab,{attributes:true,attributeFilter:['class']});
         // Include/remove the action width before the very next interaction, not one frame later.
         fitToggledTable=()=>{if(pending) cancelAnimationFrame(pending);layout();};
         let previousWidth=-1;
         new ResizeObserver(()=>{if(scroll.clientWidth!==previousWidth){previousWidth=scroll.clientWidth;schedule();}}).observe(scroll);
+        shortLandscape.addEventListener('change',()=>schedule());
         // Keep an edited long cell expanded for this draft row's lifetime.
         // Shrinking it on blur can move a trash button between pointerdown and click.
         tbody.addEventListener('focusin',e=>e.target.closest('td[contenteditable="true"]')?.classList.add('roster-open-value'));

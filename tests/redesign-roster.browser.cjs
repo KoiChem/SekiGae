@@ -5,7 +5,9 @@ const { chromium, webkit } = require('playwright');
 (async () => {
     const browser = process.env.SEKI_WEBKIT ? await webkit.launch({executablePath:process.env.SEKI_WEBKIT_PATH}) : await chromium.launch({channel:'chrome'});
     try {
-        for (const [width,height] of [[390,844],[900,1440],[1440,900]]) {
+        for (const [width,height,capName,capKana] of [
+            [320,568,7.5,10.5],[390,844,7.5,10.5],[844,390,8.5,11.5],[900,1440,9.5,13.5],[1440,900,11,16]
+        ]) {
             const p = await browser.newPage({viewport:{width,height},locale:'ja-JP'});
             const errors=[]; p.on('pageerror',e=>errors.push(e.message));
             const url=process.env.SEKI_PUBLIC ? 'https://koichem.github.io/SekiGae/redesign.html' : 'https://ui.test/redesign.html';
@@ -29,7 +31,8 @@ const { chromium, webkit } = require('playwright');
                     -parseFloat(s.borderLeftWidth)-parseFloat(s.borderRightWidth))/parseFloat(s.fontSize);
             }));
             // Width means usable fullwidth-glyph space, excluding padding and border.
-            await p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+            const settle=()=>p.evaluate(()=>new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r))));
+            await settle();
             const budget=await visibleTextBudgets();
             assert.ok(Math.abs(budget[0]-6.5)<0.15 && Math.abs(budget[1]-8.5)<0.15,
                 'expected name/kana budgets ~6.5/8.5 em at '+width+'px, got '+budget.join('/'));
@@ -63,6 +66,45 @@ const { chromium, webkit } = require('playwright');
             assert.equal(await cell(1,0).innerText(),'2F02'); assert.equal(await cell(1,1).innerText(),updated);
             await cell(0,6).focus(); await p.keyboard.press('ArrowDown');
             assert.ok(await cell(1,6).evaluate(e=>document.activeElement===e));
+            const writeRoster=async (name,kana)=>{
+                await p.goto(url);
+                const paste=p.locator('#import-tsv');
+                await paste.fill(['2F01',name,kana,'','部','委員',''].join('\t'));
+                await p.locator('#btn-roster-import').click();
+                await settle();
+            };
+            const assertBudget=async (name,kana,label)=>{
+                const got=await visibleTextBudgets();
+                assert.ok(Math.abs(got[0]-name)<0.15 && Math.abs(got[1]-kana)<0.15,
+                    label+' expected '+name+'/'+kana+'em at '+width+'x'+height+', got '+got.join('/')+'em');
+            };
+            let longKana='あ'.repeat(120), longName='名'.repeat(120);
+            await writeRoster('氏名名名名名名','あいうえおかきくけこ');
+            await assertBudget(7,10,'sized from pasted content, not to cap');
+            await cell(0,1).fill(longName);
+            await cell(0,2).fill(longKana);
+            assert.equal(await cell(0,2).innerText(),longKana);
+            await assertBudget(7,10,'preserve size when editing or leaving a cell');
+            await p.locator('#btn-roster-apply').click();
+            await p.locator('nav [aria-controls="tab-students"]').click();
+            await settle();
+            await assertBudget(capName,capKana,'saved edits resized up to device cap on roster return');
+            assert.equal(await cell(0,2).innerText(),longKana);
+            const beforeToggle=await visibleTextBudgets();
+            await mode.click();
+            await settle();
+            assert.deepEqual(await visibleTextBudgets(),beforeToggle,'delete mode keeps capped name/kana budgets');
+            await row(0).locator('.btn-icon-trash').click();
+            assert.ok((await p.locator('#app-dialog-message').innerText()).includes(longName));
+            await p.keyboard.press('Escape');
+            if (width===1440) {
+                await p.setViewportSize({width:390,height:844});
+                await settle();
+                await assertBudget(7.5,10.5,'resizing limits an existing long roster');
+                await p.setViewportSize({width,height});
+                await settle();
+                await assertBudget(capName,capKana,'the wide window restores wide limits');
+            }
             assert.deepEqual(errors,[]); await p.close();
             console.log(width+'x'+height+' passed');
         }
