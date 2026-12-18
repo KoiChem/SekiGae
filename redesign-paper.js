@@ -82,7 +82,11 @@
             note.className='print-history-note';
             note.textContent=memo;
             desk.classList.add('bp-desk-with-note');
-            desk.append(note);
+            // Center the pair as a group; their text baselines align independently of the desk.
+            const pair=document.createElement('div');
+            pair.className='bp-desk-labels';
+            pair.append(title,note);
+            desk.append(pair);
         }
         const cfg=getRenderConfig();
         issues=contrast.analyze(cfg,inactiveSeats,getGenderBorderStyle).issues;
@@ -97,16 +101,22 @@
     fitPrintDeskClassName=function() {
         const label=root.querySelector('.print-class-name-in-desk');
         if(!label) return;
-        const desk=label.parentElement;
+        const desk=label.closest('.print-desk-class');
         const ctx=getSeatMeasureCtx(), family=getComputedStyle(label).fontFamily;
         ctx.font='bold 100px '+family;
         const natural=ctx.measureText(label.textContent).width;
-        const titlePx=Math.min(16,100*Math.max(1,label.clientWidth-2)/Math.max(1,natural));
-        // The two labels share this base. The memo is always 0.8em, even for a fitted class name.
+        const memo=desk.querySelector('.print-history-note');
+        // Measure the physical frame, not the preview's transformed box or the label's
+        // previous fitted width. A long class name must leave space for the note.
+        // The frame is content-sized; reset a previous fit before measuring it again.
+        desk.style.fontSize='16px';
+        const style=getComputedStyle(desk);
+        const inside=desk.clientWidth-parseFloat(style.paddingLeft)-parseFloat(style.paddingRight);
+        const titleBudget=memo ? inside*.70 : inside;
+        const titlePx=Math.min(16,100*Math.max(1,titleBudget-2)/Math.max(1,natural));
         const setSize=px=>{desk.style.fontSize=px+'px';};
         setSize(titlePx);
         oversizedMemo=false;
-        const memo=desk.querySelector('.print-history-note');
         if(!memo) return;
         const fits=()=>memo.scrollHeight<=memo.clientHeight+1 && memo.scrollWidth<=memo.clientWidth+1;
         if(fits()) return;

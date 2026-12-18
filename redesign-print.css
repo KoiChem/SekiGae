@@ -606,18 +606,27 @@
     #bp-gaps .sg-target { margin-bottom:4px; }
 }
 
-/* Physical paper only. Keep the room together, with the matching history under the class name inside the desk. */
+/* Physical paper only. Keep the room together, with the matching history beside the class name inside the desk. */
 body.redesign #print-root .print-page {display:flex; flex-direction:column;}
 body.redesign #print-root .print-classroom {flex:1 1 0; min-height:0; height:auto; justify-content:center;}
 body.redesign #print-root .print-desk-row {flex:none;}
 body.redesign #print-root .print-desk-class {font-size:16px; letter-spacing:normal;}
 body.redesign #print-root .print-class-name-in-desk {font-size:1em; letter-spacing:normal;}
 body.redesign #print-root .bp-desk-with-note {
-    flex-direction:column; gap:.4mm; height:auto; min-height:10.75mm; padding-block:.65mm;
+    /* Only widen a desk with two labels, and only if they need the extra space. */
+    width:max-content; min-width:34%; max-width:65%; height:auto; min-height:10.75mm; padding-block:.65mm;
 }
+body.redesign #print-root .bp-desk-labels {
+    display:flex; align-items:baseline; align-items:last baseline;
+    justify-content:center; column-gap:2mm; width:max-content; max-width:100%; min-width:0;
+}
+body.redesign #print-root .bp-desk-labels .print-class-name-in-desk {
+    width:auto; flex:none; text-align:left;
+}
+body.redesign #print-root .bp-desk-labels .print-class-name-in-desk:empty {display:none;}
 body.redesign #print-root .print-history-note {
-    flex:none; width:100%; color:#374151; font-size:.8em; font-weight:normal; line-height:1.2;
-    max-height:2.4em; white-space:pre-line; overflow-wrap:anywhere; overflow:hidden; text-align:center;
+    flex:0 1 auto; min-width:0; color:#374151; font-size:.8em; font-weight:normal; line-height:1.2;
+    max-height:2.4em; white-space:pre-line; overflow-wrap:anywhere; overflow:hidden; text-align:left;
 }
 body.redesign #print-root .seat-fixed-row[data-row-key=name] .seat-fixed-text {white-space:pre;}
 body.redesign #print-root .seat-fixed-text.bp-name-two {line-height:1.15; text-align:center;}

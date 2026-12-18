@@ -13,12 +13,12 @@ p=PdfReader(io.BytesIO(sys.stdin.buffer.read())).pages
 print(json.dumps([len(p),p[0].extract_text()]))
 `],{input:pdf}));
     assert.equal(result[0],1);
-    // Chrome's extracted CJK glyph maps may use Kangxi radicals; normalize the test oracle only.
-    return result[1].normalize('NFKC').replace(/[\s\x01]/gu,'');
+    // Chrome's extracted CJK glyph maps may use Kangxi radicals or U+2027 for the middle dot; normalize the test oracle only.
+    return result[1].normalize('NFKC').replace(/‧/gu,'・').replace(/[\s\x01]/gu,'');
 };
 const title='架空組', memo='この配置のテストメモ', raw='マルティネス・アレハンドロ・海斗';
 (async()=>{
-    const browser=await chromium.launch({channel:'chrome'});
+    const browser=await chromium.launch(process.env.CHROMIUM_PATH ? {executablePath:process.env.CHROMIUM_PATH} : {channel:'chrome'});
     try{
         const page=await browser.newPage({viewport:{width:1440,height:900}});
         page.setDefaultTimeout(6000);
@@ -53,16 +53,20 @@ const title='架空組', memo='この配置のテストメモ', raw='マルテ�
                 const title=desk.querySelector('.print-class-name-in-desk'), memo=desk.querySelector('.print-history-note');
                 const box=desk.getBoundingClientRect(), a=title.getBoundingClientRect(), b=memo?.getBoundingClientRect();
                 const font=el=>parseFloat(getComputedStyle(el).fontSize);
-                return {inside:!!memo, text:memo?.textContent, classPx:font(title), memoPx:memo && font(memo),
-                    stacked:b && a.bottom<=b.top+.25, enclosed:b && b.bottom<=box.bottom && b.left>=box.left && b.right<=box.right,
+                // A zero-size inline marker's top edge is the text baseline, including on the last memo line.
+                const baseline=el=>{const mark=document.createElement('i');mark.style.cssText='display:inline-block;width:0;height:0';
+                    el.append(mark);const y=mark.getBoundingClientRect().top;mark.remove();return y;};
+                return {delta:b && Math.abs(baseline(title)-baseline(memo)), centered:Math.abs((a.left+a.right-box.left-box.right)/2)<1,inside:!!memo, text:memo?.textContent, classPx:font(title), memoPx:memo && font(memo),
+                    inline:b && a.right+1<=b.left, enclosed:b && b.bottom<=box.bottom+.25 && a.left>=box.left && b.right<=box.right+.25,
                     elsewhere:!!document.querySelector('#print-root .print-page > .print-history-note')};
             });
             assert.equal(d.elsewhere,false,'memo must not leave a footer');
             assert.equal(d.inside,!!note,'memo only in the desk');
             if(note) {
-                assert.equal(d.text,note); assert.ok(d.stacked && d.enclosed,'two readable lines inside the desk');
+                assert.ok(d.delta<1,'title and final memo line share a baseline: '+JSON.stringify(d));
+                assert.equal(d.text,note); assert.ok(d.inline && d.enclosed,'class and memo must appear in reading order within the same desk');
                 assert.ok(Math.abs(d.memoPx/d.classPx-.8)<.001,`size ratio: ${JSON.stringify(d)}`);
-            }
+            } else assert.ok(d.centered,'a lone title stays centered');
             return d.classPx;
         }
         for(const direction of ['landscape','portrait']){
@@ -79,6 +83,9 @@ const title='架空組', memo='この配置のテストメモ', raw='マルテ�
                 await go('#btn-print-view-toggle');await ready();
             }
         }
+        const multi='１学期末\n２回目';
+        await page.evaluate(v=>{histories[0].memo=v;renderPrintLayout();},multi);await ready();await checkDesk(multi);
+        await page.evaluate(v=>{histories[0].memo=v;renderPrintLayout();},memo);await ready();
         const normalSize=await checkDesk();
         await page.evaluate(title=>{appData.classes.find(c=>c.id===appData.currentClassId).name=title;
             document.getElementById('class-name-input').value=title; renderPrintLayout();}, '架空の長いクラス名'.repeat(6));
