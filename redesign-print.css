@@ -519,41 +519,79 @@
         outline:3px solid var(--b-blue); outline-offset:-3px;
     }
     #bp-gaps, #seat-gap-dialog { container-type:inline-size; }
-    .sg-editor { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; min-width:0; }
+    .sg-editor, .sg-chooser { min-width:0; }
+    .sg-chooser {
+        display:grid; grid-template-columns:minmax(0,1fr); gap:12px; align-items:start;
+    }
     .sg-room {
         display:flex; flex-direction:column; justify-content:center; align-items:stretch; gap:8px; border:1px solid #ccdceb;
         background:#f3f7fb; padding:12px; border-radius:12px; min-width:0; min-height:0;
     }
     .sg-desk { flex:none; align-self:center; width:34%; text-align:center; background:#dbe8f6; border-radius:5px; font-size:.75rem; line-height:1.7; font-weight:700; }
-    .sg-map { flex:auto; display:grid; height:145px; min-height:0; transform:scaleY(-1); }
+    .sg-editor[data-view="student"] .sg-desk { order:-1; }
+    .sg-map {
+        flex:auto; display:grid; height:145px; min-height:0;
+        grid-template-columns:var(--sg-columns); grid-template-rows:var(--sg-rows);
+    }
     .sg-map span { min-width:0; min-height:0; border-radius:3px; background:white; border:1px solid #87a5c7; }
     .sg-map .sg-vacant { background:transparent; border:1px dashed #b6c4d4; }
-    .sg-map .sg-highlight { background:#9ccbf8; border-radius:4px; outline:1px dashed #125dbd; }
-    .sg-student .sg-map { transform:scaleX(-1); }
-    .sg-student .sg-desk { order:-1; }
-    .sg-actions { min-width:0; }
+    .sg-map .sg-highlight { background:#9ccbf8; border-radius:4px; outline:1px dashed #125dbd; pointer-events:none; }
+    .sg-map.sg-aiming { cursor:pointer; }
+    .sg-map .sg-aisle-hint { border:1px dashed var(--b-blue); border-radius:4px; pointer-events:none; }
     .sg-axes { display:grid; grid-template-columns:minmax(0,1fr); gap:12px; }
     .sg-axis-label, .sg-target { display:flex; align-items:center; gap:6px; font-size:.84rem; font-weight:700; line-height:1.4; color:var(--b-sub); }
     .sg-axes [data-axis="rows"] .sg-axis-label svg { transform:rotate(90deg); }
     .sg-strip { display:grid; gap:6px; grid-template-columns:repeat(auto-fit,minmax(42px,1fr)); padding:6px 0 2px; }
     .sg-strip .sg-boundary { min-width:0; flex-direction:column; gap:3px; padding:5px 2px; }
     .sg-boundary small { display:block; color:var(--b-sub); font-size:.7rem; font-weight:500; }
-    .sg-head small { color:var(--b-sub); font-size:.8rem; }
+    .sg-view-caption { color:var(--b-sub); font-size:.8rem; }
     .sg-picker {
-        position:sticky; top:0; z-index:1; background:white; padding-bottom:10px;
+        position:sticky; top:0; z-index:1; background:white; padding:4px 0 10px;
         border-bottom:1px solid var(--b-line); margin-bottom:10px;
     }
     .sg-target { justify-content:space-between; margin-bottom:8px; }
     #print-preview-stage #bp-gaps .print-settings-panel-head { position:static; }
-    #bp-gaps .sg-picker { top:calc(-1 * var(--bp-pad)); padding-top:4px; }
-    .sg-boundary { scroll-margin-top:100px; }
+    #bp-gaps .sg-picker { top:calc(-1 * var(--bp-pad)); }
+    #seat-gap-dialog button.sg-boundary,
+    body.print-mode #print-preview-stage button.sg-boundary {
+        scroll-margin-block-start:calc(var(--sg-picker-height, 82px) + 8px);
+    }
     #bp-gaps .sg-picker { scroll-margin-bottom:80px; }
     #bp-gaps .sg-error { scroll-margin-bottom:82px; }
     #bp-gaps .sg-axes { gap:8px; }
-    /* Keep the selected width above both strips when the panel is narrow. */
-    @container (max-width:569px) {
-        .sg-actions:not([hidden]) { display:contents; }
-        .sg-picker { grid-row:1; margin-bottom:0; }
+    .sg-empty { margin:8px 0 0; font-size:.85rem; color:var(--b-sub); }
+
+    /* Use the same native buttons. Place them on the diagram's edges only
+       when both axes have room for separate, full-size hit targets. */
+    .sg-editor[data-layout="map"] .sg-chooser {
+        padding:9px; border:1px solid #ccdceb; border-radius:12px; background:#f3f7fb;
+        grid-template-columns:44px minmax(0,1fr);
+        grid-template-areas:"rows map" ". columns" ". desk";
+        gap:8px;
+    }
+    .sg-editor[data-layout="map"][data-view="student"] .sg-chooser {
+        grid-template-columns:minmax(0,1fr) 44px;
+        grid-template-areas:"desk ." "columns ." "map rows";
+    }
+    .sg-editor[data-layout="map"] :is(.sg-room,.sg-axes,.sg-axes > div) { display:contents; }
+    .sg-editor[data-layout="map"] .sg-axis-label { display:none; }
+    .sg-editor[data-layout="map"] .sg-map { grid-area:map; height:var(--sg-map-height); }
+    .sg-editor[data-layout="map"] .sg-desk { grid-area:desk; justify-self:center; }
+    .sg-editor[data-layout="map"] .sg-strip {
+        align-self:stretch; place-items:center; min-width:0; min-height:0; gap:0; padding:0;
+    }
+    .sg-editor[data-layout="map"] [data-axis="columns"] .sg-strip {
+        grid-area:columns; grid-template-columns:var(--sg-columns); grid-template-rows:44px;
+    }
+    .sg-editor[data-layout="map"] [data-axis="rows"] .sg-strip {
+        grid-area:rows; grid-template-columns:44px; grid-template-rows:var(--sg-rows);
+    }
+    .sg-editor[data-layout="map"] .sg-boundary { width:44px; height:44px; padding:3px 0; }
+    .sg-editor[data-layout="map"] .sg-boundary[data-axis="columns"] { grid-column:var(--sg-track); grid-row:1; }
+    .sg-editor[data-layout="map"] .sg-boundary[data-axis="rows"] { grid-column:1; grid-row:var(--sg-track); }
+    @media (forced-colors:active) {
+        .sg-editor button[aria-pressed="true"] { border:2px solid Highlight; }
+        .sg-map .sg-highlight { outline-color:Highlight; }
     }
     .sg-target strong { font-size:.92rem; color:var(--b-ink); }
     .sg-target span { font-size:.77rem; font-weight:500; }
@@ -563,9 +601,8 @@
     .sg-editor[data-axis=rows] .sg-width i { transform:rotate(90deg); }
     .sg-error { margin:12px 0 0; font-size:.85rem; color:var(--b-risk); }
     @container (min-width:570px) {
-        .sg-editor { grid-template-columns:minmax(0,1fr) minmax(324px,1.12fr); gap:20px; }
-        .sg-map { height:186px; }
-        .sg-room { padding:16px; }
+        .sg-editor[data-layout="list"] .sg-chooser { grid-template-columns:minmax(0,1fr) minmax(324px,1.12fr); gap:20px; }
+        .sg-editor[data-layout="list"] .sg-map { height:186px; }
     }
     @container (max-width:325px) {
         .sg-width { gap:5px; }
@@ -581,27 +618,20 @@
     #seat-gap-dialog { padding:14px; }
     .sg-head { margin-bottom:10px; }
     .sg-room { padding:8px; gap:5px; }
-    .sg-editor, .sg-axes { gap:10px; }
-    .sg-map { height:clamp(95px,18dvh,155px); }
+    .sg-chooser, .sg-axes { gap:10px; }
+    .sg-editor[data-layout="list"] .sg-map { height:clamp(95px,18dvh,155px); }
 }
 
-/* The paper already shows the gaps. Keep the second map only when it fits. */
-@media screen and (max-height:815px), screen and (min-width:620px) and (max-width:1023px), screen and (min-width:620px) and (orientation:portrait) {
-    #bp-gaps .sg-room { display:none; }
-    #bp-gaps .sg-editor { grid-template-columns:minmax(0,1fr); gap:10px; }
-    #bp-gaps .sg-actions:not([hidden]) { display:contents; }
-}
-@media screen and (min-width:620px) and (min-height:591px) {
-    @container (min-width:570px) {
-        #bp-gaps .sg-editor { grid-template-columns:minmax(200px,1fr) minmax(300px,1.6fr); align-items:start; }
-        #bp-gaps .sg-axes { grid-row:1; grid-column:2; }
-    }
+/* In the compact print layout the actual paper provides the location cue. */
+@media screen and (max-width:619px), screen and (max-height:815px), screen and (min-width:620px) and (max-width:1023px), screen and (min-width:620px) and (orientation:portrait) {
+    #bp-gaps .sg-editor[data-layout="list"] .sg-room { display:none; }
+    #bp-gaps .sg-editor[data-layout="list"] .sg-chooser { grid-template-columns:minmax(0,1fr); gap:10px; }
 }
 
 @media screen and (min-width:1024px) and (max-height:680px) and (orientation:landscape) {
     body.redesign.print-mode #print-overlay:has(#bp-gaps:not([hidden])) { --bp-pad:10px; }
     #print-preview-stage #bp-gaps .print-settings-panel-head { margin:0; padding-block:0 5px; gap:3px; }
-    #bp-gaps .sg-editor, #bp-gaps .sg-axes { gap:6px; }
+    #bp-gaps .sg-chooser, #bp-gaps .sg-axes { gap:6px; }
     #bp-gaps .sg-picker { padding-bottom:6px; }
     #bp-gaps .sg-target { margin-bottom:4px; }
 }

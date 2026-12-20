@@ -104,7 +104,7 @@
         <div class="print-settings-panel-head">
             <h2>座席の間隔</h2>
             <button class="btn btn-outline bp-gap-close" type="button">${icon('ArrowLeft', 16)}戻る</button>
-            <p>教卓から見た列・行の間隔</p>
+            <p class="sg-view-caption"></p>
         </div>
         <div class="bp-gap-list"></div>`;
     const gapList = gaps.querySelector('.bp-gap-list');
@@ -168,88 +168,170 @@
         }
     }
 
-    // One editor, mounted either above the board or inside the print settings.
-    // Indexes stay relative to the original desk, even when inactive margins
-    // are cropped from print or the student's viewpoint reverses the drawing.
+    // The same physical boundary IDs are used in both views and in saved class data.
+    // Reorder the presentation, not the underlying gap widths.
     const gapDialog = byId('seat-gap-dialog');
     const boardGaps = byId('btn-seat-gaps');
     const editor = document.createElement('div');
     editor.className = 'sg-editor';
+    editor.dataset.layout = 'list';
     editor.innerHTML = `
-        <div class="sg-room" aria-hidden="true">
-            <div class="sg-map"></div><span class="sg-desk">教卓</span>
+        <div class="sg-picker">
+            <div class="sg-target"><strong aria-live="polite"></strong><span>印刷時の幅</span></div>
+            <div class="sg-widths" role="group" aria-label="印刷時の幅">
+                ${[1,3,5].map(value => `<button type="button" class="sg-width" data-mm="${value}">
+                    <i aria-hidden="true" style="--sg-example:${value*2}px"></i>${value} mm</button>`).join('')}
+            </div>
+            <p class="sg-error" role="alert" hidden></p>
         </div>
-        <div class="sg-actions">
-            <div class="sg-picker">
-                <div class="sg-target"><strong aria-live="polite"></strong><span>印刷時の幅</span></div>
-                <div class="sg-widths" role="group" aria-label="印刷時の幅">
-                    ${[1,3,5].map(value => `<button type="button" class="sg-width" data-mm="${value}">
-                        <i aria-hidden="true" style="--sg-example:${value*2}px"></i>${value} mm</button>`).join('')}
-                </div>
-                <p class="sg-error" role="alert" hidden></p>
+        <div class="sg-chooser">
+            <div class="sg-room" aria-hidden="true">
+                <div class="sg-map"></div><span class="sg-desk">教卓</span>
             </div>
             <div class="sg-axes"></div>
-        </div>`;
-    const room = editor.querySelector('.sg-room');
+        </div>
+        <p class="sg-empty" hidden>調整できる座席の間隔はありません。</p>`;
+    const chooser = editor.querySelector('.sg-chooser');
     const map = editor.querySelector('.sg-map');
     const axes = editor.querySelector('.sg-axes');
+    const hoverMark = document.createElement('i');
+    hoverMark.className = 'sg-aisle-hint';
+    const picker = editor.querySelector('.sg-picker');
+    const empty = editor.querySelector('.sg-empty');
     const gapError = editor.querySelector('.sg-error');
     const target = editor.querySelector('.sg-target strong');
     let selected = null;
+    let selectedClass = null;
     let geometry = '';
+    let mapWidth = 0;
+    let mapHeight = 0;
     const gapName = (axis, index) => `${index+1}–${index+2}${axis === 'columns' ? '列' : '行'}の間`;
+    const reversed = (axis, student) => axis === 'columns' ? student : !student;
+    const currentView = () => mode() ? getPrintStudentView() : isStudentView;
+    const isSameGap = (button, gap) =>
+        gap && button.dataset.axis === gap.axis && Number(button.dataset.index) === gap.index;
 
-    function buildGapList() {
-        const student = mode() ? getPrintStudentView() : isStudentView;
-        const b = getGridBoundaries();
+    function selectBoundary(button) {
+        if (!isSameGap(button,selected)) gapError.hidden = true;
+        selected = {axis:button.dataset.axis,index:Number(button.dataset.index)};
+        syncGapList();
+    }
+
+    function mapBoundaryAt(event) {
+        if (editor.dataset.layout !== 'map') return null;
+        // The same centered 44px hit width as each edge button. One nearest
+        // boundary wins at a crossing; a tie favors the current selection.
+        let best = null, distance = 22;
+        for (const button of axes.querySelectorAll('.sg-boundary')) {
+            const col = button.dataset.axis === 'columns';
+            const r = button.getBoundingClientRect();
+            const offset = Math.abs(col ? event.clientX-r.left-r.width/2 : event.clientY-r.top-r.height/2);
+            if (offset < distance || offset === distance && (!best || isSameGap(button,selected))) {
+                best = button;
+                distance = offset;
+            }
+        }
+        return best;
+    }
+
+    function showMapHint(button) {
+        map.classList.toggle('sg-aiming',Boolean(button));
+        if (!button || isSameGap(button,selected)) {
+            hoverMark.remove();
+            return;
+        }
+        const track = button.style.getPropertyValue('--sg-track');
+        const col = button.dataset.axis === 'columns';
+        hoverMark.style.gridColumn = col ? track : '1/-1';
+        hoverMark.style.gridRow = col ? '1/-1' : track;
+        if (!hoverMark.isConnected) map.append(hoverMark);
+    }
+
+    map.addEventListener('pointermove', event => {
+        if (event.pointerType !== 'touch') showMapHint(mapBoundaryAt(event));
+    });
+    map.addEventListener('pointerleave', () => showMapHint(null));
+    map.addEventListener('click', event => {
+        const button = mapBoundaryAt(event);
+        if (!button) return;
+        selectBoundary(button);
+        button.focus({preventScroll:true});
+    });
+
+    function syncEditorLayout() {
+        if (!editor.getClientRects().length) return;
+        // Seat tracks of at least 48px leave room for adjacent 44px targets,
+        // even at the narrowest drawn gap. Include room padding and the side rail.
+        // Keep list controls on short screens, even if the viewport is wide.
+        const layout = chooser.getBoundingClientRect().width >= mapWidth + 72 &&
+            document.documentElement.clientHeight >= mapHeight + 235 ? 'map' : 'list';
+        if (layout === editor.dataset.layout) return;
+        editor.dataset.layout = layout;
+        showMapHint(null);
+        const focused = document.activeElement;
+        if (axes.contains(focused)) focused.scrollIntoView({block:'nearest',inline:'nearest'});
+    }
+
+    function buildGapList(b, student) {
         const key = [b.currMinC,b.currMaxC,b.currMinR,b.currMaxR,student].join('/');
-        if (key === geometry) return;
+        if (key === geometry) return null;
         geometry = key;
-        room.classList.toggle('sg-student',student);
-        axes.replaceChildren();
+        editor.dataset.view = student ? 'student' : 'teacher';
+        const previousFocus = axes.contains(document.activeElement) ? document.activeElement.dataset : null;
+        const groups = document.createDocumentFragment();
         for (const axis of ['columns','rows']) {
             const col = axis === 'columns';
             const start = col ? b.currMinC : b.currMinR;
             const end = col ? b.currMaxC : b.currMaxR;
             if (start === end) continue;
             const group = document.createElement('div');
-            const title = col ? '横（列と列の間）' : '縦（行と行の間）';
+            const title = col ? '横（左から）' : '縦（上から）';
+            const groupLabel = col ? '列と列の間、表示の左から' : '行と行の間、表示の上から';
             group.innerHTML = `<div class="sg-axis-label">${icon('SeparatorVertical',17)}${title}</div>
-                <div class="sg-strip" role="group" aria-label="${title}"></div>`;
+                <div class="sg-strip" role="group" aria-label="${groupLabel}"></div>`;
             group.dataset.axis = axis;
             const strip = group.lastElementChild;
-            for (let i=start; i<end; i++) {
+            for (let position=0; position<end-start; position++) {
+                const index = reversed(axis,student) ? end-1-position : start+position;
                 const button = document.createElement('button');
                 button.type = 'button';
                 button.className = 'sg-boundary';
                 button.dataset.axis = axis;
-                button.dataset.index = String(i);
-                button.innerHTML = `${i+1}–${i+2}<small></small>`;
-                button.addEventListener('click', () => {
-                    selected = {axis,index:i};
-                    syncGapList();
-                });
+                button.dataset.index = String(index);
+                button.style.setProperty('--sg-track', String(position*2+2));
+                button.innerHTML = `${index+1}–${index+2}<small></small>`;
+                button.addEventListener('click', () => selectBoundary(button));
                 strip.append(button);
             }
-            axes.append(group);
+            groups.append(group);
         }
+        axes.replaceChildren(groups);
+        const axisSize = n => n * 48 + (n - 1) * 9;
+        mapWidth = axisSize(b.currMaxC-b.currMinC+1);
+        mapHeight = axisSize(b.currMaxR-b.currMinR+1);
+        chooser.style.setProperty('--sg-map-height',mapHeight+'px');
+        return previousFocus ? {axis:previousFocus.axis,index:Number(previousFocus.index)} : null;
     }
 
-    function drawRoom() {
-        const b = getGridBoundaries();
+    function drawRoom(b, student) {
         const gaps = getVisiblePrintGaps(b);
-        // Reserve at least 55% for seats even on the 82px-high print map:
-        // nine maximum-width aisles may take no more than 9 × 5% of an axis.
-        const track = values => ['1fr', ...values.flatMap(n =>
-            [`min(${n*1.5+1.5}px, ${n*.75+1.25}%)`, '1fr'])].join(' ');
-        map.style.gridTemplateColumns = track(gaps.columns);
-        map.style.gridTemplateRows = track(gaps.rows);
+        // Keep small list-mode diagrams legible even with nine widened aisles.
+        // In map mode, these same tracks also place the buttons exactly beside their aisles.
+        const track = (axis, values) => {
+            const visual = reversed(axis,student) ? values.slice().reverse() : values;
+            return ['minmax(0,1fr)', ...visual.flatMap(n =>
+                [`min(${n*1.5+1.5}px, ${n*.75+1.25}%)`, 'minmax(0,1fr)'])].join(' ');
+        };
+        chooser.style.setProperty('--sg-columns',track('columns',gaps.columns));
+        chooser.style.setProperty('--sg-rows',track('rows',gaps.rows));
         const seats = document.createDocumentFragment();
         for (let r=b.currMinR; r<=b.currMaxR; r++) {
             for (let c=b.currMinC; c<=b.currMaxC; c++) {
                 const seat = document.createElement('span');
-                seat.style.gridColumn = String((c-b.currMinC)*2+1);
-                seat.style.gridRow = String((r-b.currMinR)*2+1);
+                const x = student ? b.currMaxC-c : c-b.currMinC;
+                const y = student ? r-b.currMinR : b.currMaxR-r;
+                seat.style.gridColumn = String(x*2+1);
+                seat.style.gridRow = String(y*2+1);
                 if (inactiveSeats.has(r*NUM_COLS+c)) seat.className = 'sg-vacant';
                 seats.append(seat);
             }
@@ -258,7 +340,10 @@
             const aisle = document.createElement('i');
             aisle.className = 'sg-highlight';
             const col = selected.axis === 'columns';
-            const trackNumber = (selected.index-(col ? b.currMinC : b.currMinR))*2+2;
+            const start = col ? b.currMinC : b.currMinR;
+            const end = col ? b.currMaxC : b.currMaxR;
+            const pos = reversed(selected.axis,student) ? end-1-selected.index : selected.index-start;
+            const trackNumber = pos*2+2;
             aisle.style.gridColumn = col ? String(trackNumber) : '1/-1';
             aisle.style.gridRow = col ? '1/-1' : String(trackNumber);
             seats.append(aisle);
@@ -267,17 +352,26 @@
     }
 
     function syncGapList() {
-        buildGapList();
+        const b = getGridBoundaries();
+        const student = currentView();
+        if (selectedClass !== appData.currentClassId) {
+            selectedClass = appData.currentClassId;
+            selected = null;
+        }
+        const caption = (mode() ? gaps : gapDialog).querySelector('.sg-view-caption');
+        const description = `${student ? '生徒視点' : '教員視点'}・${mode() ? 'プレビュー' : '座席表'}と同じ向き`;
+        if (caption.textContent !== description) caption.textContent = description;
+        const previousFocus = buildGapList(b,student);
         const buttons = [...axes.querySelectorAll('button')];
-        const active = buttons.find(btn => btn.dataset.axis === selected?.axis &&
-            Number(btn.dataset.index) === selected.index) || buttons[0];
+        const active = buttons.find(btn => isSameGap(btn,selected)) || buttons[0];
+        picker.hidden = !active;
+        empty.hidden = Boolean(active);
         if (!active) {
             selected = null;
-            editor.querySelector('.sg-actions').hidden = true;
-            drawRoom();
+            drawRoom(b,student);
+            if (previousFocus) (mode() ? gapClose : gapDialog.querySelector('.sg-close')).focus({preventScroll:true});
             return;
         }
-        editor.querySelector('.sg-actions').hidden = false;
         const axis = active.dataset.axis;
         const index = Number(active.dataset.index);
         selected = {axis,index};
@@ -291,24 +385,35 @@
         }
         if (mode()) {
             for (const wedge of root.querySelectorAll('.print-gap-button')) {
-                wedge.classList.toggle('sg-current', wedge.dataset.axis === axis && Number(wedge.dataset.index) === index);
+                wedge.classList.toggle('sg-current', isSameGap(wedge,selected));
             }
         }
         editor.dataset.axis = axis;
-        target.textContent = gapName(axis,index);
+        const name = gapName(axis,index);
+        if (target.textContent !== name) target.textContent = name;
         for (const button of editor.querySelectorAll('.sg-width')) {
             button.setAttribute('aria-pressed',String(Number(button.dataset.mm) === printSeatGaps[axis][index]));
         }
-        drawRoom();
+        drawRoom(b,student);
+        syncEditorLayout();
+        if (previousFocus) (buttons.find(btn=>isSameGap(btn,previousFocus)) || active).focus();
     }
 
     function mountEditor(host) {
-        geometry = '';
-        selected = null;
         gapError.hidden = true;
-        host.append(editor);
+        // The two view switches are outside the editor. Retain the selected
+        // physical gap when closing and reopening it on the same class.
+        if (editor.parentElement !== host) host.append(editor);
         syncGapList();
     }
+
+    const gapResize = new ResizeObserver(() => {
+        syncEditorLayout();
+        if (!picker.hidden) editor.style.setProperty('--sg-picker-height',picker.offsetHeight+'px');
+    });
+    gapResize.observe(chooser);
+    gapResize.observe(picker);
+    window.addEventListener('resize', syncEditorLayout);
 
     // Do not mutate the live gaps before the class snapshot is committed.
     // Neither changing a gap nor clicking a paper marker changes placement.
@@ -347,6 +452,7 @@
         if (mode() || isCalculating || exceptionMode || gapDialog.open) return;
         mountEditor(gapDialog);
         gapDialog.showModal();
+        syncEditorLayout();
         gapDialog.scrollTop = 0;
     });
     gapDialog.querySelector('.sg-close').addEventListener('click', () => gapDialog.close());
