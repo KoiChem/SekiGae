@@ -6,7 +6,7 @@
 <title>SekiGae｜席替え・新デザイン</title>
 <link rel="stylesheet" href="styles.css?v=20261215-rules-flow">
 <link rel="stylesheet" href="redesign-storage.css?v=20261215-b1">
-<link rel="stylesheet" href="redesign.css?v=20261218-roster1">
+<link rel="stylesheet" href="redesign.css?v=20261221-deskname1">
 <link rel="stylesheet" href="redesign-print.css?v=20261221-gapview2">
 <link rel="stylesheet" href="redesign-history.css?v=20261217-plan-a1">
 <style id="print-page-orientation-style" media="print">
@@ -734,9 +734,10 @@
         <div class="desk-row">
             <div class="desk-row-inner" id="desk-row-inner">
                 <button type="button" class="btn btn-outline edge-attr-btn" id="edge-btn-min" onclick="cycleEdgeAttr('min')" title="教卓から見て左端列の属性">廊下</button>
-                <div class="desk-teacher" id="desk-class-title">
-                    <span id="class-name-in-desk" class="class-name-in-desk-text"></span>
-                </div>
+                <button type="button" class="desk-teacher" id="desk-class-title" aria-haspopup="dialog" aria-controls="desk-name-dialog" disabled>
+                    <span id="b-desk-label">教卓</span>
+                    <svg id="desk-name-pencil" aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24" hidden><use href="#symbol-Pencil"/></svg>
+                </button>
                 <button type="button" class="btn btn-outline edge-attr-btn" id="edge-btn-max" onclick="cycleEdgeAttr('max')" title="教卓から見て右端列の属性">窓</button>
             </div>
         </div>
@@ -890,6 +891,18 @@
     <button type="button" class="sg-close" aria-label="座席の間隔を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="20" height="20" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button>
   </div>
 </dialog>
+<dialog id="desk-name-dialog" class="app-dialog no-print" aria-labelledby="desk-name-heading">
+    <div>
+        <label for="desk-name-input" id="desk-name-heading">配置名</label>
+        <input id="desk-name-input" type="text" maxlength="10" autocomplete="off" placeholder="例：2学期の席替え" aria-describedby="desk-name-hint" enterkeyhint="done">
+        <p id="desk-name-hint"></p>
+        <p id="desk-name-error" role="alert" hidden></p>
+        <div class="app-dialog-actions">
+            <button type="button" class="btn btn-outline" id="desk-name-cancel">キャンセル</button>
+            <button type="button" class="btn" id="desk-name-save">保存</button>
+        </div>
+    </div>
+</dialog>
 <dialog id="app-dialog" class="app-dialog" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-message">
     <h2 id="app-dialog-title">確認</h2><p id="app-dialog-message"></p>
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" id="app-dialog-cancel">キャンセル</button><button type="button" class="btn" id="app-dialog-ok">OK</button></div>
@@ -905,7 +918,7 @@
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
 <script src="redesign-storage.js?v=20261215-b1"></script>
-<script src="redesign.js?v=20261218-roster1"></script>
+<script src="redesign.js?v=20261221-deskname1"></script>
 <script src="redesign-print.js?v=20261221-gapview1"></script>
 <script src="redesign-print-contrast.js?v=20261218-paper1"></script>
 <script src="redesign-paper.js?v=20261218-desk2"></script>
@@ -914,7 +927,7 @@
 <script src="redesign-shuffle.js?v=20261217-first-use1"></script>
 <script src="redesign-order-preview.js?v=20261217-order3"></script>
 <script src="redesign-arrangement-dialogs.js?v=20261217-first-use1"></script>
-<script src="redesign-history.js?v=20261217-first-use1"></script>
+<script src="redesign-history.js?v=20261221-deskname1"></script>
 </body>
 </html>
 <!-- SVG symbol notices:

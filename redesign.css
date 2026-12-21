@@ -296,14 +296,27 @@ body.redesign .b-foot button.b-quiet#btn-cancel-preview:hover { background:#f4f7
 .redesign #seat-grid .seat-fixed-row[data-row-key=id] { justify-content:flex-end; padding-right:3px; }
 .redesign #classroom .desk-row { flex:none; margin:0; }
 .redesign #classroom .desk-row-inner { width:100%; justify-content:space-between; }
-.redesign #classroom .desk-teacher {
-    display:flex; align-items:center; justify-content:center; gap:10px; padding:6px 12px;
-    width:auto; flex:0 1 300px; min-height:40px; border:1px solid #afc0d5; border-radius:8px;
-    background:#e3ecf6; color:var(--b-ink);
+/* One large target, with equal side gutters so the name stays optically centered. */
+.redesign #classroom #desk-class-title {
+    display:grid; grid-template-columns:16px minmax(0,1fr) 16px; align-items:center; gap:6px;
+    width:auto; max-width:60%; flex:0 1 300px; min-height:44px; padding:6px 10px;
+    border:1px solid #a9bcd2; border-radius:8px; background:#e3ecf6; color:var(--b-ink);
+    font-size:16px; font-weight:700; line-height:1.25;
 }
-.redesign #classroom .desk-teacher::before { content:'教卓'; white-space:nowrap; border-right:1px solid #a3b6cc; padding-right:12px; }
-.redesign #classroom #class-name-in-desk { width:auto; color:var(--b-ink); letter-spacing:0; }
-.redesign #classroom .desk-class-bracket { display:none; }
+.redesign #classroom #desk-class-title:enabled:hover { background:#d8e8fa; border-color:#7497bf; }
+.redesign #classroom #desk-class-title:disabled { cursor:default; }
+#b-desk-label { grid-column:2; text-align:center; overflow-wrap:anywhere; }
+#desk-name-pencil { grid-column:3; color:#466c97; }
+#desk-name-dialog { width:min(24rem,calc(100vw - 28px)); }
+#desk-name-heading { display:block; margin-bottom:8px; font-size:1.14rem; font-weight:700; }
+#desk-name-input {
+    box-sizing:border-box; width:100%; min-height:44px; padding:8px 10px;
+    border:1px solid var(--b-rule); border-radius:8px; color:var(--b-ink); font:inherit; font-size:16px;
+}
+#desk-name-input:focus-visible { outline:2px solid var(--b-blue); outline-offset:1px; }
+#desk-name-hint { margin:9px 0 14px; color:var(--b-sub); font-size:.85rem; }
+#desk-name-error { color:var(--b-risk); }
+#desk-name-dialog .app-dialog-actions { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); }
 .redesign #classroom .edge-attr-btn { font-size:14px; min-height:40px; }
 .redesign :is(#board-status,#roster-status).sr-only { height:1px; width:1px; padding:0; margin:-1px; }
 .redesign :is(#alert-box,#roster-alert,#preview-points-legend) {
@@ -802,8 +815,7 @@ body.redesign #main-action-controls #candidate-panel .b-decision #btn-cancel-pre
     .redesign :is([data-board=setup],.b-shortage) #seat-grid .seat.inactive-hidden .seat-label::before,
     .redesign.editing-inactive-seats #seat-grid .seat.inactive-hidden .seat-label::before { content:'×'; }
     .redesign #classroom .desk-row-inner { gap:8px; }
-    .redesign #classroom .desk-teacher { gap:6px; padding:5px; }
-    .redesign #classroom .desk-teacher::before { padding-right:5px; font-size:11px; }
+    .redesign #classroom #desk-class-title { gap:4px; padding:4px 6px; font-size:14px; }
     .redesign #classroom .edge-attr-btn { min-width:46px; padding:4px 6px; font-size:12px; }
     .redesign #classroom .edge-attr-btn svg { display:none; }
     .redesign :is(#alert-box,#roster-alert,#preview-points-legend) { margin-inline:9px; padding:5px 7px; font-size:12px; }

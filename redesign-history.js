@@ -232,21 +232,14 @@
         close();
     };
 
-    // The legacy delete action reapplies a board. Management here saves only
-    // the history collection, retaining the current candidate and undo stack.
-    async function manage(remove) {
-        const record = selected();
-        if (!record || !unchanged(record)) return;
-        const index = picker.selectedIndex;
-        if (remove && !await appConfirm(describe(record) + '\nこの履歴を削除しますか？', '履歴を削除')) return;
-        if (!unchanged(record)) return;
+    // Save only the history collection, without applying the history's seats or
+    // selecting another entry which happens to have the same seat assignment.
+    function saveHistoryChange(index, replacement) {
+        const remove = replacement === null;
         const next = histories.slice();
         if (remove) next.splice(index, 1);
-        else next[index] = {...record, memo:name.value.slice(0,10)};
-        if (!saveCurrentClassData({histories:next})) {
-            status.textContent = '履歴を保存できませんでした。';
-            return;
-        }
+        else next[index] = replacement;
+        if (!saveCurrentClassData({histories:next})) return false;
         const oldIndex = live.value === '' ? -1 : Number(live.value);
         const activeIndex = !remove ? oldIndex : oldIndex === index ? -1 : oldIndex > index ? oldIndex - 1 : oldIndex;
         histories = next;
@@ -257,12 +250,126 @@
         updateHistorySelectTitle();
         updateDeskTitleDisplay();
         renderAssignments();
+        return true;
+    }
+    async function manage(remove) {
+        const record = selected();
+        if (!record || !unchanged(record)) return;
+        const index = picker.selectedIndex;
+        if (remove && !await appConfirm(describe(record) + '\nこの履歴を削除しますか？', '履歴を削除')) return;
+        if (!unchanged(record)) return;
+        if (!saveHistoryChange(index, remove ? null : {...record, memo:name.value.slice(0,10)})) {
+            status.textContent = '履歴を保存できませんでした。';
+            return;
+        }
         populate(index);
         status.textContent = remove ? '履歴を削除しました。' : '配置名を保存しました。';
         if (remove) (selected() ? picker : byId('btn-history-close')).focus();
     }
     byId('btn-history-name').onclick = () => manage(false);
     byId('btn-history-delete').onclick = () => manage(true);
+
+    // The live board owns just the name of the layout being displayed. Names of
+    // unconfirmed layouts must never be applied to a previously selected history.
+    const desk = byId('desk-class-title');
+    const deskLabel = byId('b-desk-label');
+    const pencil = byId('desk-name-pencil');
+    const editor = byId('desk-name-dialog');
+    const input = byId('desk-name-input');
+    const error = byId('desk-name-error');
+    const draftNames = new WeakMap(); // Non-shuffle previews themselves are session-only.
+    const currentCandidate = () => previewAssignment && pendingHistoryShuffleMeta && shuffleCandidates[shuffleCandidateIndex];
+    function target() {
+        if (previewAssignment) return currentCandidate() || previewAssignment;
+        const record = getSelectedHistoryEntry();
+        return record && historyMatchesCurrentBoard(record) ? record : null;
+    }
+    function draftName() {
+        const candidate = currentCandidate();
+        return candidate ? candidate.deskName || '' : draftNames.get(previewAssignment) ?? pendingHistoryMemoOnCommit ?? '';
+    }
+    function displayName(record) { return String(previewAssignment ? draftName() : record?.memo || '').trim(); }
+    updateDeskTitleDisplay = function() {
+        const record = target();
+        const label = displayName(record) || '教卓';
+        if (deskLabel.textContent !== label) deskLabel.textContent = label;
+        desk.disabled = !record || classReadFailed || systemReadFailed;
+        pencil.toggleAttribute('hidden',desk.disabled);
+        desk.setAttribute('aria-label',desk.disabled ? label : label + '：配置名を編集');
+        desk.title = desk.disabled ? '名前を付ける配置がありません' : '配置名を編集';
+    };
+    // The core's print label and PDF filename continue to read confirmed history
+    // only. Pass a draft's own name into its existing save-first commit transaction.
+    const commit = commitSeats;
+    commitSeats = function() {
+        if (!previewAssignment) return commit();
+        const owner = previewAssignment, before = pendingHistoryMemoOnCommit;
+        pendingHistoryMemoOnCommit = draftName();
+        try { return commit(); } finally {
+            if (previewAssignment === owner) pendingHistoryMemoOnCommit = before; // rejected / save failed
+        }
+    };
+    const rosterCommit = finishRosterCommitFromTable;
+    finishRosterCommitFromTable = function(...args) {
+        const previous = previewAssignment;
+        const result = rosterCommit(...args);
+        if (result && previous && previewAssignment && previous !== previewAssignment && draftNames.has(previous)) {
+            draftNames.set(previewAssignment,draftNames.get(previous));
+            updateDeskTitleDisplay();
+        }
+        return result;
+    };
+
+    let editing, editingClass, composing = false;
+    desk.onclick = () => {
+        const record = target();
+        if (!record || desk.disabled || isCalculating || exceptionMode || appDialogPending || editor.open) return;
+        editing = record;
+        editingClass = appData.currentClassId;
+        input.value = displayName(record);
+        composing = false;
+        error.hidden = true;
+        byId('desk-name-hint').textContent = previewAssignment
+            ? '10文字まで。この案を確定すると、名前も履歴に残ります。'
+            : '10文字まで。空欄で保存すると「教卓」に戻ります。';
+        editor.showModal();
+        input.focus({preventScroll:true}); // within the initiating tap, also on touch keyboards
+        input.setSelectionRange(input.value.length,input.value.length);
+    };
+    function closeName() {
+        editor.close(); editing = null; input.value = ''; composing = false;
+        if (!desk.disabled) desk.focus({preventScroll:true});
+    }
+    byId('desk-name-cancel').onclick = closeName;
+    editor.oncancel = event => { event.preventDefault(); if (!composing) closeName(); };
+    input.oncompositionstart = () => { composing = true; };
+    input.oncompositionend = () => { composing = false; };
+    function saveName() {
+        const fail = message => { error.textContent = message; error.hidden = false; };
+        if (!editor.open || composing) return;
+        if (!editing || editingClass !== appData.currentClassId || editing !== target() || isCalculating || exceptionMode) {
+            return fail('表示中の配置が変わりました。いったん閉じて、もう一度開いてください。');
+        }
+        const value = input.value.trim();
+        if (value === displayName(editing)) return closeName();
+        if (value.length > 10) return fail('10文字以内で入力してください。');
+        if (!previewAssignment) {
+            if (!saveHistoryChange(histories.indexOf(editing), {...editing,memo:value})) return fail('保存できませんでした。入力は残っています。');
+        } else if (currentCandidate()) {
+            const next = shuffleCandidates.map(c => c === editing ? {...c,deskName:value} : c);
+            if (!saveCurrentClassData({shuffleCandidates:next})) return fail('保存できませんでした。入力は残っています。');
+            shuffleCandidates = next;
+        } else {
+            draftNames.set(previewAssignment,value);
+        }
+        updateDeskTitleDisplay();
+        closeName();
+    }
+    byId('desk-name-save').onclick = saveName;
+    input.onkeydown = event => {
+        if (event.key !== 'Enter' || composing || event.isComposing || event.keyCode === 229) return;
+        event.preventDefault(); saveName();
+    };
 
     // Excel always uses the teacher's perspective. An older grid can have a
     // different size, so never borrow or swap the main board's dimensions.

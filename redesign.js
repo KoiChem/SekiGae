@@ -595,6 +595,7 @@
     const normalizeCandidate = normalizeShuffleCandidate;
     normalizeShuffleCandidate = function(raw) {
         const entry = normalizeCandidate(raw);
+        if (entry && typeof raw.deskName === 'string' && raw.deskName) entry.deskName = raw.deskName.slice(0,10);
         if (entry && Number.isSafeInteger(raw.createdAt) && raw.createdAt > 0 && raw.createdAt <= 8640000000000000) {
             entry.createdAt = raw.createdAt;
         }
@@ -723,9 +724,9 @@
         const integrity = placed ? getAssignmentIntegrityError() : '';
         const previewing = Boolean(previewAssignment);
         const state = previewing ? 'draft' : placed ? 'confirmed' : 'setup';
+        updateDeskTitleDisplay(); // Also refresh between two candidates without a board-state transition.
         if (state !== main.dataset.board) {
             main.dataset.board = state;
-            updateDeskTitleDisplay();
             byId('settings-bottom').scrollTop = 0;
             // On phones, restoring from the pager or committing below the board
             // should reveal the result, not leave the class scrolled out of view.
