@@ -676,7 +676,9 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
             const { hasWindowEdge, hasCorridorEdge, backtrackingContext, annealingContext, swapValidators } = ctx;
             const legacyScoring = redesignHasActiveHistoryScoring(
                 {...exportFairnessSettings(), ...exportSoftScoreSettings()}, hasWindowEdge, hasCorridorEdge);
-            const drawFirst = histories.length === 0 || (!legacyScoring && !edgeBalanceEnabled);
+            // Row balance is a post-draw preference. It must not, by itself,
+            // run an assignment proof against a legacy objective that is always zero.
+            const drawFirst = histories.length === 0 || !legacyScoring;
             const scored = (histories.length === 0 || !drawFirst) && typeof buildRedesignShuffleScoreContext === 'function'
                 ? buildRedesignShuffleScoreContext(tempStudents, isCheckerboard, ctx) : null;
             const evaluate = scored?.evaluateAssignment ?? ctx.evaluateAssignment;
@@ -778,7 +780,10 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
                 const polish = redesignPolishEdgeRows({
                     assignment:bestAssign, history:histories, cols:NUM_COLS, rows:NUM_ROWS, inactive:inactiveSeats,
                     random:createSeededRandom(deriveShuffleSeed(run.seed, 0x57FD8A21)),
-                    hasTime, hardValid:hardGuard, baseline:detailed, evaluate
+                    hasTime, hardValid:hardGuard, baseline:detailed,
+                    // With every base objective disabled, all valid candidates tie;
+                    // still run the detailed evaluator on the actual final swap below.
+                    evaluate:legacyScoring ? evaluate : () => detailed
                 });
                 edgeBalance.attempts = polish.attempts;
                 // Keep the already verified result on timeout or any disagreement.

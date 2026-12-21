@@ -83,12 +83,20 @@ const { chromium } = require('playwright');
         assert.equal(info.initialMethod,'unbiased');assert.ok(info.samples>=1&&info.samples<=128);
         assert.deepEqual(info.edgeBalance,{enabled:false,changed:false,attempts:0,noHistory:false});
         assert.equal(await counts(),1);
-        await page.evaluate(()=>{buildRedesignShuffleScoreContext=window.realBuild;});
+        await page.evaluate(()=>{
+            const draw=redesignTryUnbiasedInitial;
+            redesignTryUnbiasedInitial=async(...args)=>{
+                const result=await draw(...args);window.preFinishIds=result.assignment?.map(s=>s?.id||null);return result;
+            };
+        });
         await page.click('#btn-cancel-preview');
         await openRules();await setting.check();await page.evaluate(()=>switchTab('tab-main'));
         let changed=0;
         for(let i=0;i<4;i++){
             info=await run();assert.equal(info.edgeBalance.enabled,true);
+            assert.equal(info.initialMethod,'unbiased','edge-only option changes the finish, not the initial lottery');
+            assert.equal(await page.evaluate(()=>previewAssignment.reduce((c,s,i)=>c+Number((s?.id||null)!==window.preFinishIds[i]),0)),
+                info.edgeBalance.changed?2:0,'zero or one two-person swap from the sampled base');
             assert.ok(info.edgeBalance.attempts>0&&info.edgeBalance.attempts<=24);
             changed+=Number(info.edgeBalance.changed);
             assert.equal(await counts(),1);
