@@ -176,3 +176,17 @@ test('nested seat domains are conditioned on only known occupied seats', async (
     assert.equal(Object.keys(result).length, 16);
     for (const candidate of optimal) assert.ok(Math.abs(result[JSON.stringify(candidate)] / 3200 - 1 / 16) < 0.02);
 });
+
+test('draw-first follows the effective switch for every history category and physical edge', () => {
+    const s = configure();
+    assert.equal(s.run('typeof redesignHasActiveHistoryScoring'), 'function');
+    const results = s.json(`(()=>{
+        const opts={fairFB:5,fairPair:5,fairWin:5,fairCor:5,fairSeat:15,fairSeatNear:5,
+            softFrontBase:0,softBackBase:0,softPairBase:0,softWindowBase:0,softCorridorBase:0,softSeatBase:0};
+        const active=(patch,w=true,c=true)=>redesignHasActiveHistoryScoring({...opts,...patch},w,c);
+        return [active({}), ...['Front','Back','Pair','Seat','Window','Corridor'].map(k=>active({['soft'+k+'Base']:1})),
+            active({softFrontBase:1,fairFB:0}),active({softPairBase:1,fairPair:0}),
+            active({softWindowBase:10},false,true),active({softCorridorBase:10},true,false)];
+    })()`);
+    assert.deepEqual(results,[false,true,true,true,true,true,true,false,false,false,false]);
+});

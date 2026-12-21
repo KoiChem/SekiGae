@@ -1,5 +1,15 @@
-/* 初回の席替えだけで使う抽選と、必須条件の探索。redesign.html 専用。 */
+/* 履歴による採点がないときに使う抽選と、必須条件の探索。redesign.html 専用。 */
 const REDESIGN_INITIAL_SAMPLE_LIMIT = 128;
+
+// Near-seat points are derived from softSeatBase and cannot be active alone.
+// The seat-history depth itself never goes below 8 in the settings UI.
+function redesignHasActiveHistoryScoring(s, hasWindowEdge, hasCorridorEdge) {
+    return (s.fairFB > 0 && (s.softFrontBase > 0 || s.softBackBase > 0))
+        || (s.fairPair > 0 && s.softPairBase > 0)
+        || (s.fairSeat > 0 && s.softSeatBase > 0)
+        || (hasWindowEdge && s.fairWin > 0 && s.softWindowBase > 0)
+        || (hasCorridorEdge && s.fairCor > 0 && s.softCorridorBase > 0);
+}
 
 function redesignSeatDomainKey(seats) {
     return seats.join(',');
@@ -70,7 +80,7 @@ function redesignSampleInitialWholeAssignment(plan, random) {
 }
 
 /**
- * 公平化の採点が発生しない初回だけ呼ぶ。理想的な一様乱数なら、当たりになった配置は等確率。
+ * 履歴なし、または履歴による採点を使わないときに呼ぶ。理想的な一様乱数なら、当たりになった配置は等確率。
  * 現実の有限シードと、打切り後の従来探索を含めた全体の一様性は保証しない。
  */
 async function redesignTryUnbiasedInitial(context, isAssignmentHardValid, seed) {

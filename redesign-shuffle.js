@@ -1,5 +1,5 @@
 /* redesign.html のシャッフル。従来版の探索や保存形式には影響させない。 */
-const REDESIGN_SHUFFLE_VERSION = 'seed-v10-redesign-paced-certified';
+const REDESIGN_SHUFFLE_VERSION = 'seed-v11-redesign-score-aware-draw';
 const REDESIGN_SHUFFLE_SLICE_MS = 12;
 
 function redesignShouldYieldSearch(timeline) {
@@ -459,7 +459,7 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
             const methods = {
                 unbiased: `条件を満たすまで配置全体を抽選（${tries}）`,
                 certified: '改善の余地がないことを確認',
-                backtracking: samplingStop === 'budget' ? `初回抽選（${tries}）の後、必須ルールから配置を探索`
+                backtracking: samplingStop === 'budget' ? `全体抽選（${tries}）の後、必須ルールから配置を探索`
                     : '必須ルールから配置を探索'
             };
             initial.textContent = '・最初の配置：' + (methods[initialMethod] || methods.backtracking) + seconds;
@@ -639,7 +639,10 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
             const ctx = buildShuffleExecutionContext(tempStudents, isCheckerboard, timeline, streams);
             if (!ctx) { outcome = ['配置できません。必須ルールと使わない席を確認してください。','error']; return; }
             const { hasWindowEdge, hasCorridorEdge, backtrackingContext, annealingContext, swapValidators } = ctx;
-            const scored = typeof buildRedesignShuffleScoreContext === 'function'
+            const legacyScoring = redesignHasActiveHistoryScoring(
+                {...exportFairnessSettings(), ...exportSoftScoreSettings()}, hasWindowEdge, hasCorridorEdge);
+            const drawFirst = histories.length === 0 || !legacyScoring;
+            const scored = (histories.length === 0 || legacyScoring) && typeof buildRedesignShuffleScoreContext === 'function'
                 ? buildRedesignShuffleScoreContext(tempStudents, isCheckerboard, ctx) : null;
             const evaluate = scored?.evaluateAssignment ?? ctx.evaluateAssignment;
             const hardGuard = scored?.isAssignmentHardValid ?? swapValidators.isAssignmentHardValid;
@@ -649,7 +652,7 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
             const phases = {};
             let mark = elapsed();
             let proof;
-            if (scored && histories.length) {
+            if (scored && !drawFirst) {
                 const probeEnds = mark + 160;
                 proof = await scored.seekCertified({
                     random:createSeededRandom(deriveShuffleSeed(run.seed, 0xC3E45B7F)),
@@ -662,7 +665,7 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
             }
             if (!proof) await redesignYieldSearch(timeline);
             const initial = proof ? {initialSolutions:[proof.assignment]} :
-                await searchInitial(timeline, backtrackingContext, histories.length === 0, hardGuard, run.seed);
+                await searchInitial(timeline, backtrackingContext, drawFirst, hardGuard, run.seed);
             if (!initial || isShuffleCancelled) return;
             if (!initial.initialSolutions.length) {
                 outcome = [initial.stopReason === 'impossible'
