@@ -921,3 +921,9 @@ body.redesign #main-action-controls #candidate-panel .b-decision #btn-cancel-pre
 .redesign .custom-color-editor path:is([aria-pressed=true],:focus-visible) {
     stroke:white; stroke-width:2; filter:drop-shadow(0 0 1px black) drop-shadow(0 0 1px black);
 }
+
+/* Optional class setting in the rotation panel; no permanent toolbar cost. */
+.redesign .b-edge-balance{display:flex;align-items:center;gap:.65em;min-height:44px;width:fit-content;max-width:100%;font-weight:650;cursor:pointer}
+.redesign .b-edge-balance input{flex:none;width:1.15em;height:1.15em;margin:0;accent-color:var(--b-blue,#1660be)}
+.redesign .b-edge-balance input:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+.redesign .b-edge-help{margin:0 0 .75em;font-size:.85em;line-height:1.5;color:var(--b-sub,#49627e)}

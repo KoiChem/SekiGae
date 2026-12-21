@@ -1,5 +1,5 @@
 /* redesign.html のシャッフル。従来版の探索や保存形式には影響させない。 */
-const REDESIGN_SHUFFLE_VERSION = 'seed-v11-redesign-score-aware-draw';
+const REDESIGN_SHUFFLE_VERSION = 'seed-v12-redesign-row-balance';
 const REDESIGN_SHUFFLE_SLICE_MS = 12;
 
 function redesignShouldYieldSearch(timeline) {
@@ -407,6 +407,34 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
     const originalCancelException = cancelExceptionMode;
     const originalShowLog = showLogModal;
 
+    // An optional class field, omitted when OFF. This keeps older candidate
+    // context keys, backups and the independent classic page intact.
+    const edgeSwitch = document.getElementById('redesign-edge-balance');
+    let edgeBalanceEnabled = false;
+    const setEdgeBalance = on => { edgeBalanceEnabled = on; edgeSwitch.checked = on; };
+    const originalExportFairness = exportFairnessSettings;
+    const originalImportFairness = importFairnessSettings;
+    const originalResetFairness = resetFairnessToDefaults;
+    exportFairnessSettings = function() {
+        const settings = originalExportFairness();
+        if (edgeBalanceEnabled) settings.redesignBalanceEdges = true;
+        return settings;
+    };
+    importFairnessSettings = function(data) {
+        originalImportFairness(data);
+        setEdgeBalance(data.redesignBalanceEdges === true);
+    };
+    resetFairnessToDefaults = function() {
+        originalResetFairness();
+        setEdgeBalance(false);
+    };
+    edgeSwitch.addEventListener('change', () => {
+        const previous = edgeBalanceEnabled;
+        setEdgeBalance(edgeSwitch.checked);
+        if (!saveCurrentClassData()) setEdgeBalance(previous);
+        syncShuffleCandidateControls();
+    });
+
     function capturePlacementMode() {
         return { offset: checkerboardOffset, exceptions: new Set(currentExceptions) };
     }
@@ -440,7 +468,7 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
 
     const stopLabels = {
         zero: 'ポイント0で終了',
-        certified: '公平性の基準で最適な配置です',
+        certified: '優先ルールのポイント基準で最適な配置です',
         checked: '必須ルールを満たす初期配置を表示します',
         time: '探索時間の上限に到達しました',
         budget: '予定した探索を完了しました'
@@ -472,6 +500,13 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
         const count = Object.values(proposals).reduce((sum, n) => sum + n, 0);
         row.textContent = '・終了理由：' + stopLabels[reason] + (count ? '（改善の試行 ' + count.toLocaleString() + ' 回）' : '');
         summary.prepend(row);
+        const edge = log.redesignSearch.edgeBalance;
+        if (edge?.enabled) {
+            const note = document.createElement('li');
+            note.textContent = '・最前列・最後列の偏り：' + (edge.changed ? '2人の席を交換して調整'
+                : edge.noHistory ? '確定履歴がないため未適用' : '元の配置を維持');
+            summary.append(note);
+        }
     };
 
     function handleModalKey(event) {
@@ -641,8 +676,8 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
             const { hasWindowEdge, hasCorridorEdge, backtrackingContext, annealingContext, swapValidators } = ctx;
             const legacyScoring = redesignHasActiveHistoryScoring(
                 {...exportFairnessSettings(), ...exportSoftScoreSettings()}, hasWindowEdge, hasCorridorEdge);
-            const drawFirst = histories.length === 0 || !legacyScoring;
-            const scored = (histories.length === 0 || legacyScoring) && typeof buildRedesignShuffleScoreContext === 'function'
+            const drawFirst = histories.length === 0 || (!legacyScoring && !edgeBalanceEnabled);
+            const scored = (histories.length === 0 || !drawFirst) && typeof buildRedesignShuffleScoreContext === 'function'
                 ? buildRedesignShuffleScoreContext(tempStudents, isCheckerboard, ctx) : null;
             const evaluate = scored?.evaluateAssignment ?? ctx.evaluateAssignment;
             const hardGuard = scored?.isAssignmentHardValid ?? swapValidators.isAssignmentHardValid;
@@ -736,6 +771,26 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
                 bestAssign = exactInitial[0].assignment;
                 detailed = exactInitial[0].details;
             }
+            const edgeBalance = {enabled:edgeBalanceEnabled, changed:false, attempts:0, noHistory:!histories.length};
+            if (sameScores && edgeBalanceEnabled && histories.length && hasSearchTimeRemaining(timeline)) {
+                const edgeEnd = Math.min(timeline.searchEndDeadline, elapsed() + REDESIGN_EDGE_TIME_MS);
+                const hasTime = () => !isShuffleCancelled && elapsed() < edgeEnd;
+                const polish = redesignPolishEdgeRows({
+                    assignment:bestAssign, history:histories, cols:NUM_COLS, rows:NUM_ROWS, inactive:inactiveSeats,
+                    random:createSeededRandom(deriveShuffleSeed(run.seed, 0x57FD8A21)),
+                    hasTime, hardValid:hardGuard, baseline:detailed, evaluate
+                });
+                edgeBalance.attempts = polish.attempts;
+                // Keep the already verified result on timeout or any disagreement.
+                if (polish.changed && hasTime() && swapValidators.isAssignmentHardValid(polish.assignment)) {
+                    const checked = exactScore(polish.assignment);
+                    if (hasTime() && compareSoftConstraintEvaluations(checked, detailed) <= 0) {
+                        bestAssign = polish.assignment;
+                        detailed = checked;
+                        edgeBalance.changed = true;
+                    }
+                }
+            }
             const finalScore = detailed.totalScore;
             const reason = !sameScores ? 'checked' : finalScore === 0 ? 'zero' : proof ? 'certified'
                 : hasSearchTimeRemaining(timeline) ? 'budget' : 'time';
@@ -767,7 +822,7 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
                 diverseStartRuns:selected.diverseCount, eliteIndex:eliteIdx, seed:run.seed, seedSource:run.seedSource,
                 algorithmVersion:run.algorithmVersion, searchBudgets:{...SEEDED_SEARCH_BUDGETS},
                 redesignSearch:{ reason, proposals:timeline.proposals, samples:timeline.samples,
-                    initialMethod:timeline.initialMethod, samplingStop:timeline.samplingStop }
+                    initialMethod:timeline.initialMethod, samplingStop:timeline.samplingStop, edgeBalance }
             };
             finalizeShuffleSuccess(bestAssign, finalScore);
             if (!sameScores) showAlert('必須ルールを満たす配置です。採点の照合結果に差があったため、改善探索前の候補を表示しています。','warning');
