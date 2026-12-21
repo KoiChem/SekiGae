@@ -407,14 +407,19 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
     const originalCancelException = cancelExceptionMode;
     const originalShowLog = showLogModal;
 
-    // An optional class field, omitted when OFF. This keeps older candidate
-    // context keys, backups and the independent classic page intact.
+    const defaultEdgeBalance = true;
     const edgeSwitch = document.getElementById('redesign-edge-balance');
-    let edgeBalanceEnabled = false;
+    let edgeBalanceEnabled = defaultEdgeBalance;
     const setEdgeBalance = on => { edgeBalanceEnabled = on; edgeSwitch.checked = on; };
     const originalExportFairness = exportFairnessSettings;
     const originalImportFairness = importFairnessSettings;
     const originalResetFairness = resetFairnessToDefaults;
+    const saveClass = saveCurrentClassData;
+    // Keep the original candidate signature (ON has a flag, OFF omits it),
+    // while preserving an explicit OFF in class storage and backups.
+    saveCurrentClassData = function(overrides = {}) {
+        return saveClass({ ...overrides, redesignBalanceEdges:edgeBalanceEnabled });
+    };
     exportFairnessSettings = function() {
         const settings = originalExportFairness();
         if (edgeBalanceEnabled) settings.redesignBalanceEdges = true;
@@ -422,11 +427,12 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
     };
     importFairnessSettings = function(data) {
         originalImportFairness(data);
-        setEdgeBalance(data.redesignBalanceEdges === true);
+        const saved = data.redesignBalanceEdges;
+        setEdgeBalance(typeof saved === 'boolean' ? saved : defaultEdgeBalance);
     };
     resetFairnessToDefaults = function() {
         originalResetFairness();
-        setEdgeBalance(false);
+        setEdgeBalance(defaultEdgeBalance);
     };
     edgeSwitch.addEventListener('change', () => {
         const previous = edgeBalanceEnabled;

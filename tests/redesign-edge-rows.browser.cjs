@@ -11,12 +11,13 @@ const { chromium } = require('playwright');
         const errors=[];page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('favicon')&&!m.text().includes('net::ERR_FAILED'))console.error(m.text());});page.on('pageerror', e=>errors.push(e.message));
         const published=process.env.SEKI_PUBLIC_SMOKE==='1';
         const base=published?'https://koichem.github.io/SekiGae/redesign.html':'https://row.test/redesign.html';
-        if(!published) await page.route('**/*', route=>{
+        const routeFixture = async p => {if(!published) await p.route('**/*', route=>{
             const u=new URL(route.request().url());
             if(u.origin!=='https://row.test'||!/^\/[\w.-]+\.(html|js|css|json)$/.test(u.pathname))return route.abort();
             const f=path.join(__dirname,'..',u.pathname.slice(1));
             return fs.existsSync(f)?route.fulfill({path:f}):route.abort();
-        });
+        });};
+        await routeFixture(page);
         page.setDefaultTimeout(7000);
         await page.goto(base);
         const setting=page.locator('#redesign-edge-balance');
@@ -33,12 +34,15 @@ const { chromium } = require('playwright');
             applyParsedRosterRows(Array.from({length:35},(_,i)=>({id:String(i+1).padStart(2,'0'),name:'試験'+i,gender:i%2?'女':'男'})),'replace');
             switchTab('tab-main');
         });
-        await openRules();assert.ok(!await setting.isChecked());
-        const oldKey=await page.evaluate(()=>getShuffleCandidateContextKey());
-        assert.equal(Object.hasOwn((await read()),'redesignBalanceEdges'),false);
-        await setting.focus();await page.keyboard.press('Space');
+        await openRules();assert.ok(await setting.isChecked(),'a new class defaults to ON');
+        const enabledKey=await page.evaluate(()=>getShuffleCandidateContextKey());
         assert.equal((await read()).redesignBalanceEdges,true);
-        assert.notEqual(await page.evaluate(()=>getShuffleCandidateContextKey()),oldKey);
+        await setting.focus();await page.keyboard.press('Space');
+        assert.equal((await read()).redesignBalanceEdges,false,'a deliberate opt-out is saved explicitly');
+        const offKey=await page.evaluate(()=>getShuffleCandidateContextKey());
+        assert.notEqual(enabledKey,offKey);
+        assert.equal(Object.hasOwn(JSON.parse(offKey).fairness,'redesignBalanceEdges'),false,
+            'OFF uses the same key as the prior release');
         for(const [width,height] of [[320,568],[390,844],[844,390],[900,1440],[1440,900]]){
             await page.setViewportSize({width,height});await setting.scrollIntoViewIfNeeded();
             const r=await setting.evaluate(el=>{const p=el.closest('label'),b=p.getBoundingClientRect();
@@ -47,22 +51,22 @@ const { chromium } = require('playwright');
         }
         const firstClass=await page.evaluate(()=>appData.currentClassId);
         await page.reload();
-        assert.ok(await setting.isChecked());
-        await page.evaluate(()=>createNewClass());assert.ok(!await setting.isChecked(),'new class defaults off');
+        assert.ok(!await setting.isChecked(),'explicit OFF survives reload');
+        await page.evaluate(()=>createNewClass());assert.ok(await setting.isChecked(),'another new class defaults to ON');
         await page.evaluate(id=>{const select=document.getElementById('class-select');select.value=id;return switchClass();},firstClass);
-        assert.ok(await setting.isChecked(),'opening original class restores its own choice');
+        assert.ok(!await setting.isChecked(),'opening original class restores its own choice');
         const normal=await page.evaluate(()=>JSON.stringify(localStorage));
         await page.goto(base+'?sample=1');
         await page.click('[onclick="closeSampleWelcomeModal()"]');
-        await openRules();await setting.check();assert.ok(await setting.isChecked());
+        await openRules();assert.ok(await setting.isChecked());await setting.uncheck();assert.ok(!await setting.isChecked());
         assert.equal(await page.evaluate(()=>JSON.stringify(localStorage)),normal);
         await page.goto(base);
         await openRules();
         await page.evaluate(()=>{window.realSave=saveCurrentClassData;saveCurrentClassData=()=>false;});
         await setting.click();
-        assert.ok(await setting.isChecked(),'failed save restores switch');
+        assert.ok(!await setting.isChecked(),'failed save restores switch');
         await page.evaluate(()=>{saveCurrentClassData=window.realSave;});
-        await setting.uncheck();assert.equal(await page.evaluate(()=>getShuffleCandidateContextKey()),oldKey);
+        assert.equal(await page.evaluate(()=>getShuffleCandidateContextKey()),offKey);
         await page.evaluate(()=>{
             for(const k of ['front','back','pair','window','corridor','seat'])document.getElementById('soft-'+k+'-base').value='0';
             syncSoftScoresFromInputs();saveCurrentClassData();switchTab('tab-main');
@@ -77,20 +81,53 @@ const { chromium } = require('playwright');
                 console.error(await page.evaluate(()=>({active:isCalculating,last:lastShuffleLog?.seed,used:lastUsedShuffleSeed,alert:document.getElementById('alert-box').textContent})));throw e;}
             return page.evaluate(()=>lastShuffleLog.redesignSearch);
         };
-        const orig=await page.evaluate(()=>{window.realBuild=buildRedesignShuffleScoreContext;
-            buildRedesignShuffleScoreContext=()=>{throw Error('disabled scoring entered solver')};return histories[0].assignment;});
-        let info=await run();
-        assert.equal(info.initialMethod,'unbiased');assert.ok(info.samples>=1&&info.samples<=128);
-        assert.deepEqual(info.edgeBalance,{enabled:false,changed:false,attempts:0,noHistory:false});
-        assert.equal(await counts(),1);
-        await page.evaluate(()=>{
+        const instrument=()=>page.evaluate(()=>{
+            buildRedesignShuffleScoreContext=()=>{throw Error('disabled scoring entered solver')};
             const draw=redesignTryUnbiasedInitial;
             redesignTryUnbiasedInitial=async(...args)=>{
                 const result=await draw(...args);window.preFinishIds=result.assignment?.map(s=>s?.id||null);return result;
             };
         });
-        await page.click('#btn-cancel-preview');
-        await openRules();await setting.check();await page.evaluate(()=>switchTab('tab-main'));
+        await instrument();
+        const orig=await page.evaluate(()=>histories[0].assignment);
+        let info=await run();
+        assert.equal(info.initialMethod,'unbiased');assert.ok(info.samples>=1&&info.samples<=128);
+        assert.deepEqual(info.edgeBalance,{enabled:false,changed:false,attempts:0,noHistory:false});
+        assert.equal(await counts(),1);
+        assert.equal(await page.evaluate(()=>previewAssignment.reduce((c,s,i)=>c+Number((s?.id||null)!==window.preFinishIds[i]),0)),0,
+            'turning off the final correction leaves the draw unchanged');
+        const [download] = await Promise.all([
+            page.waitForEvent('download'),
+            page.evaluate(async () => {await openExportBackupModal();await confirmExportBackup();})
+        ]);
+        const backup=JSON.parse(fs.readFileSync(await download.path(),'utf8'));
+        const key=await page.evaluate(()=>PREFIX+'data_'+appData.currentClassId);
+        const oldWithoutPreference=JSON.parse(backup[key]);
+        assert.equal(oldWithoutPreference.redesignBalanceEdges,false);
+        assert.deepEqual(oldWithoutPreference.histories[0].assignment,orig);
+        assert.equal(oldWithoutPreference.shuffleCandidates.length,1);
+        delete oldWithoutPreference.redesignBalanceEdges;
+        // Simulate the previous release's omitted OFF. Changing effective default
+        // must not rewrite class history, nor make the stored candidate disappear.
+        await page.evaluate(([k,data])=>writeClassStorage(k,JSON.stringify(data)),[key,oldWithoutPreference]);
+        await page.reload();
+        await openRules();assert.ok(await setting.isChecked(),'legacy class without a stored choice uses the new default');
+        assert.deepEqual(await page.evaluate(()=>histories[0].assignment),orig);
+        const candidate=async()=>{
+            await page.locator('#btn-open-candidates').press('Enter');
+            await page.locator('#candidate-dialog [data-candidate-index="0"]').click();
+        };
+        await page.evaluate(()=>switchTab('tab-main'));
+        await candidate();assert.ok(await page.evaluate(()=>previewAssignment===null&&shuffleCandidates.length===1));
+        await openRules();await setting.uncheck();await page.evaluate(()=>switchTab('tab-main'));
+        await candidate();assert.ok(await page.evaluate(()=>previewAssignment!==null&&shuffleCandidateIndex===0),
+            'legacy OFF candidate works again with matching setting and is not deleted');
+        await page.locator('#btn-cancel-preview').press('Enter');
+        // Reload the old class one more time to see the default-ON search, not a manually set switch.
+        await page.evaluate(([k,data])=>writeClassStorage(k,JSON.stringify(data)),[key,oldWithoutPreference]);
+        await page.reload();assert.ok(await setting.isChecked());
+        await page.evaluate(()=>{switchTab('tab-main');let seed=89800;createAutomaticShuffleSeed=()=>++seed;});
+        await instrument();
         let changed=0;
         for(let i=0;i<4;i++){
             info=await run();assert.equal(info.edgeBalance.enabled,true);
@@ -108,7 +145,18 @@ const { chromium } = require('playwright');
         await page.click('#log-modal [onclick="closeLogModal()"]');
         await page.locator('#btn-commit').press('Enter');assert.equal(await counts(),2);
         await page.reload();assert.ok(await setting.isChecked());assert.equal(await counts(),2);
+        const recovery=await browser.newPage();
+        await routeFixture(recovery);
+        await recovery.goto(base);
+        await recovery.locator('#import-file').setInputFiles({
+            name:'fictional-seki-backup.json',mimeType:'application/json',buffer:Buffer.from(JSON.stringify(backup))
+        });
+        await recovery.locator('#import-backup-modal[open] button[onclick="confirmImportBackup()"]').click();
+        await recovery.locator('#app-dialog-ok').click();
+        await recovery.waitForFunction(() => !document.body.inert && currentStudents.length===35);
+        assert.ok(!await recovery.locator('#redesign-edge-balance').isChecked(),'exported explicit OFF survives reinserting the real file');
+        assert.deepEqual(await recovery.evaluate(()=>histories[0].assignment),orig);
         assert.deepEqual(errors,[]);
-        console.log('PASS unified draw with history and all scores off; 35 people; elective correction, read-only previews, explicit commit, storage failure/reload/class/sample isolation, accessibility at five viewport sizes.');
+        console.log('PASS default ON; explicit OFF across reload, class and backup; old omitted value and candidate compatibility; draw with and without optional polish; 35 people; read-only previews and explicit commit; sample isolation, five viewport sizes.');
     }finally{await browser.close();}
 })().catch(e=>{console.error(e);process.exitCode=1;});
