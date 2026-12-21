@@ -42,6 +42,13 @@ async function check(browser) {
         loadCurrentClassData();
         function assertFixture(ok) { if (!ok) throw Error('fixture save failed'); }
     },{cols,rows,missing});
+    const assertColumnRailAboveMap = async () => {
+        const column = await editor.locator('.sg-boundary[data-axis="columns"]').first().boundingBox();
+        const map = await editor.locator('.sg-map').boundingBox();
+        const widths = await editor.locator('.sg-widths').boundingBox();
+        assert.ok(widths.y + widths.height <= column.y + 1, 'width buttons precede column gap controls');
+        assert.ok(column.y + column.height <= map.y + 1, 'column gap controls stay above the map in either view');
+    };
     const assertMapTargets = async total => {
         assert.equal(await editor.locator('.sg-boundary').count(),total);
         const measure = await editor.evaluate(el=>{
@@ -90,6 +97,13 @@ async function check(browser) {
         await layout('map');
         assert.equal(await control('columns',2).evaluate(e=>document.activeElement===e),true,'map/list change keeps the same button and focus');
         await assertMapTargets(9);
+        await assertColumnRailAboveMap();
+        await closeBoard();
+        await p.locator('#btn-main-view-toggle').click();
+        await board(); await layout('map'); await assertColumnRailAboveMap();
+        await closeBoard();
+        await p.locator('#btn-main-view-toggle').click();
+        await board(); await layout('map');
         // Directly click the aisle (not the rail), with a little tolerance on either axis.
         const seat = await editor.locator('.sg-map span').first().boundingBox();
         const colRail = await control('columns',4).boundingBox();
@@ -120,6 +134,8 @@ async function check(browser) {
         await p.locator('#btn-print-view-toggle').click();
         assert.deepEqual(await p.evaluate(()=>[isStudentView,getPrintStudentView()]),[true,false]);
         await printGaps();
+        // Wide paper sidebar is not guaranteed to fit the entire diagram.
+        if (await editor.getAttribute('data-layout') === 'map') await assertColumnRailAboveMap();
         await expectOrder([0,1,2,3,4],[3,2,1,0]);
         assert.equal(await control('columns',2).getAttribute('aria-pressed'),'true');
         await control('rows',3).click();

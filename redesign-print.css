@@ -566,7 +566,7 @@
     .sg-editor[data-layout="map"] .sg-chooser {
         padding:9px; border:1px solid #ccdceb; border-radius:12px; background:#f3f7fb;
         grid-template-columns:44px minmax(0,1fr);
-        grid-template-areas:"rows map" ". columns" ". desk";
+        grid-template-areas:". columns" "rows map" ". desk";
         gap:8px;
     }
     .sg-editor[data-layout="map"][data-view="student"] .sg-chooser {
