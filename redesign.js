@@ -426,8 +426,8 @@
         set('roster-seats', seats);
         set('roster-balance', count > seats ? (count-seats) + '席不足' : '');
         set('roster-title', onTable ? '名簿の編集' : '名簿の貼り付け');
-        one('.b-storage-hint').hidden = raw || onTable || pendingName;
-        if (SAMPLE_MODE) one('.b-storage-hint span').textContent = '再読み込みで初期状態に戻ります';
+        byId('roster-foot').hidden = !SAMPLE_MODE && !onTable && !text && !pendingName;
+        one('.b-storage-hint').hidden = !SAMPLE_MODE || raw || onTable || pendingName;
         byId('btn-roster-import').hidden = !raw;
         byId('btn-roster-apply').hidden = Boolean(text || pendingName);
         byId('btn-continue-draft').hidden = raw || !(text || pendingName);

@@ -711,9 +711,9 @@
         </div>
       </div>
     </div>
-    <div class="b-foot">
-      <output id="roster-status" class="sr-only" aria-live="polite"></output>
-      <span class="b-storage-hint"><svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-LockKeyhole"/></svg><span>このブラウザに通常版と別保存</span></span>
+    <output id="roster-status" class="sr-only" aria-live="polite"></output>
+    <div class="b-foot" id="roster-foot" hidden>
+      <span class="b-storage-hint" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-LockKeyhole"/></svg><span>再読み込みで初期状態に戻ります</span></span>
       <button type="button" id="btn-roster-import" class="btn b-primary" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="22" height="22" viewBox="0 0 24 24"><use href="#symbol-Table2"/></svg>編集表に反映<svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ArrowRight"/></svg></button>
       <button type="button" id="btn-continue-draft" class="btn b-primary" hidden></button>
       <button type="button" id="btn-roster-apply" class="btn b-primary b-edit-only" onclick="switchTab('tab-main', event, { focusBoard: true })"><svg aria-hidden="true" focusable="false" class="b-icon" width="21" height="21" viewBox="0 0 24 24"><use href="#symbol-LayoutGrid"/></svg>名簿を反映して座席表へ</button>
@@ -922,7 +922,7 @@
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
 <script src="redesign-storage.js?v=20261222-promotion1"></script>
-<script src="redesign.js?v=20261221-deskname1"></script>
+<script src="redesign.js?v=20261222-official-roster1"></script>
 <script src="redesign-print.js?v=20261221-gapview1"></script>
 <script src="redesign-print-contrast.js?v=20261218-paper1"></script>
 <script src="redesign-paper.js?v=20261218-desk2"></script>
