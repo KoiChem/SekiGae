@@ -46,6 +46,12 @@
 #seat-history-dialog details { margin-top:12px; }
 #seat-history-dialog summary { color:var(--b-sub); border-color:var(--b-line); }
 #seat-history-dialog .sh-actions { margin-top:10px; display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+#seat-history-dialog .sh-copy {
+    grid-column:1/-1; min-width:0; padding:10px 12px; border:1px solid var(--b-line);
+    border-radius:10px; background:var(--b-soft);
+}
+#seat-history-dialog .sh-copy h3 { margin:0 0 7px; color:var(--b-ink); font-size:14px; }
+#seat-history-dialog .sh-copy-buttons { display:flex; flex-wrap:wrap; gap:8px; }
 #seat-history-dialog .sh-edit { grid-column:1/-1; display:grid; gap:6px; }
 @media (min-width:601px) {
     #seat-history-caption { display:none; }

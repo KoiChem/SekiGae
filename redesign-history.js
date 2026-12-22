@@ -10,7 +10,7 @@
     dialog.setAttribute('aria-labelledby', 'seat-history-title');
     dialog.innerHTML = `
         <header>
-            <h2 id="seat-history-title">確定した履歴</h2>
+            <h2 id="seat-history-title">確定した配置</h2>
             <button type="button" id="btn-history-close">閉じる</button>
         </header>
         <div class="sh-body">
@@ -42,8 +42,13 @@
                             <button type="button" id="btn-history-name">名前を保存</button>
                         </div>
                     </div>
-                    <button type="button" id="btn-history-copy">この履歴の番号をコピー</button>
-                    <button type="button" id="btn-history-copy-current">現在の盤面の番号をコピー</button>
+                    <div class="sh-copy" role="group" aria-labelledby="sh-copy-label">
+                        <h3 id="sh-copy-label">教員視点・番号の末尾2文字</h3>
+                        <div class="sh-copy-buttons">
+                            <button type="button" id="btn-history-copy">この履歴をコピー</button>
+                            <button type="button" id="btn-history-copy-current">現在の座席をコピー</button>
+                        </div>
+                    </div>
                     <button type="button" id="btn-history-import">Excelの座席表を取り込む</button>
                     <button type="button" id="btn-history-delete">この履歴を削除</button>
                 </div>
@@ -386,7 +391,7 @@
         for (let r = rows - 1; r >= 0; r--) lines.push(values.slice(r*cols,(r+1)*cols).join('\t'));
         try {
             await copyTextToClipboardSafe(lines.join('\n'));
-            status.textContent = (record ? 'この履歴' : '現在の盤面') + 'の番号下2桁を教員視点でコピーしました。';
+            status.textContent = (record ? 'この履歴' : '現在の座席') + 'をコピーしました。';
         } catch {
             status.textContent = 'コピーできませんでした。ブラウザの権限を確認してください。';
         }

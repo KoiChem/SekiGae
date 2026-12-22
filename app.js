@@ -3872,7 +3872,7 @@ function updatePrintAdvice() {
     const sizes = Array.from(document.querySelectorAll('#print-root .seat-fixed-text'), text => parseFloat(text.style.fontSize) * 72 / 96);
     const min = Math.min(...sizes);
     const messages = [];
-    if (previewAssignment) messages.push('未確定の配置です');
+    if (previewAssignment) messages.push('印刷しても確定履歴には入りません');
     if (!sizes.length) messages.push('表示する項目がないため、座席は枠だけを印刷します');
     else if (min < 8) {
         const suggestion = printOrientation === 'portrait' ? 'A4横にするか、印刷項目を減らしてみてください' : '印刷項目や通路の幅を見直してください';

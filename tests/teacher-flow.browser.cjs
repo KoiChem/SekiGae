@@ -123,7 +123,7 @@ const path = require('node:path');
             }
         });
         await capture('08-paper-small');
-        assert.match(await el('#print-advice').innerText(), /未確定.*pt.*A4横/);
+        assert.match(await el('#print-advice').innerText(), /印刷しても確定履歴には入りません.*pt.*A4横/);
         assert.equal(await el('#print-root [data-row-key=name]').count(), 60);
         await p.goto('https://seat.test/sample.html');
         await button('サンプルを使い始める').click();
