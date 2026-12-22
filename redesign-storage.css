@@ -10,3 +10,17 @@ body[inert]::before {
 }
 #redesign-copy-start[hidden], #redesign-storage-button[hidden] { display: none !important; }
 @media print { #redesign-storage-conflict { display: none !important; } }
+
+#data-tools .data-transfer { grid-template-columns:repeat(2,minmax(0,1fr)); }
+#data-tools .backup-actions button, #data-tools .history-danger-actions button { min-height:44px; }
+#legacy-data-tools { border-block-start:1px solid var(--b-line,#d7e1eb); color:var(--b-ink,#233d52); }
+#legacy-data-tools[hidden], #legacy-data-tools button[hidden] { display:none!important; }
+#legacy-data-tools summary { cursor:pointer; padding:12px 2px; font-weight:600; }
+#legacy-data-tools summary:focus-visible { outline:2px solid currentColor; outline-offset:-2px; }
+#legacy-data-tools .backup-actions { grid-template-columns:repeat(auto-fit,minmax(min(9rem,100%),1fr)); }
+#data-tools #legacy-data-tools #redesign-storage-button { grid-column:auto; }
+#import-class-checkboxes label { display:grid; grid-template-columns:auto minmax(0,1fr) auto; align-items:center; gap:8px; min-height:44px; }
+#import-class-checkboxes label input { margin:0; }
+.import-class-name { overflow-wrap:anywhere; }
+.import-merge-badge { padding:2px 8px; border:1px solid #9ab9ab; border-radius:999px; color:#205741; background:#eef6f0; font:600 .8rem/1.55 system-ui,sans-serif; }
+.import-merge-badge.is-overwrite { color:#80420c; background:#fff4e5; border-color:#c9a67e; }

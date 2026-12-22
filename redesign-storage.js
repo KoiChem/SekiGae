@@ -119,27 +119,16 @@
             return fn(...args);
         };
         deleteCurrentClass = mayReplace(deleteCurrentClass);
-        const openImport = openImportBackupModal;
-        openImportBackupModal = async () => {
-            await openImport();
-            if (!pendingRegularRecovery) {
-                byId('import-backup-note').textContent = '選んだクラスを追加します。同じクラスIDがある場合は、上書きの前に確認します。' +
-                    (repairableBackupRows.get(pendingImportBackupData)?.size ? '番号に空欄・重複がある記録は、そのまま復元します。新しく配置する前に名簿で番号を確認してください。' : '');
-            }
-        };
         const importFile = confirmImportBackup;
         confirmImportBackup = mayReplace(async () => {
             if (!pendingRegularRecovery && pendingImportBackupData) {
                 const selected = new Set([...document.querySelectorAll('.import-class-cb:checked')].map(el => el.value));
-                let hasClasses;
-                try { hasClasses = readClassStorage(SYSTEM) !== null; }
+                let targets;
+                try { targets = getBackupImportTargets([...selected]); }
                 catch { return appAlert('保存したクラス一覧を読み込めません。元のデータは変更していません。'); }
-                const collisions = hasClasses ? appData.classes.filter(c => selected.has(c.id)) : [];
-                if (collisions.length && !validateImportedTrialBackup(pendingImportBackupData, [...selected])) {
-                    const names = collisions.slice(0, 3).map(c => c.name.slice(0, 24)).join('、');
-                    const label = names + (collisions.length > 3 ? ' ほか' : '');
-                    if (!await appConfirm('同じクラスIDの「' + label + '」計' + collisions.length
-                        + 'クラスの名簿・配置・履歴・設定を上書きします。', '上書きして読み込む')) return;
+                if (targets.size && !validateImportedTrialBackup(pendingImportBackupData, [...selected])) {
+                    const names = [...targets.values()].map(name => '「' + name + '」').join('、');
+                    if (!await appConfirm(names + 'の名簿・配置・履歴・設定を上書きします。', '上書きして読み込む')) return;
                 }
             }
             return importFile();
@@ -152,11 +141,14 @@
         });
     }
 
-    function sourceFor(prefix) {
+    function previousReader(prefix) {
         const raw = localStorage.getItem(prefix + 'restored');
         const overlay = raw === null ? {} : JSON.parse(raw);
         if (!overlay || typeof overlay !== 'object' || Array.isArray(overlay)) throw new Error('復元形式');
-        const read = key => Object.hasOwn(overlay, key) ? overlay[key] : localStorage.getItem(key);
+        return key => Object.hasOwn(overlay, key) ? overlay[key] : localStorage.getItem(key);
+    }
+    function sourceFor(prefix) {
+        const read = previousReader(prefix);
         const system = readPreviousClassSystem(prefix, read);
         if (!system?.classes.length) return null;
         if (new Set(system.classes.map(c => c.id)).size !== system.classes.length) throw new Error('クラス重複');
@@ -247,7 +239,17 @@
         const raw = readRestoredData();
         if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('保存形式');
         const has = hasPriorSource();
-        main.hidden = !has;
+        // An empty legacy preferences/receipt-only overlay has nothing to export.
+        // Keep the recovery entry reachable if a damaged old index cannot be read.
+        let showLegacy = false;
+        if (has) {
+            try { showLegacy = [PREFIX, OLD_REGULAR_PREFIX, OLD_TRIAL_PREFIX].some(p =>
+                readPreviousClassSystem(p, previousReader(p))?.classes.length); }
+            catch { showLegacy = true; }
+        }
+        main.hidden = !showLegacy;
+        syncLegacyDataTools();
+        byId('delete-keeps-legacy').hidden = !showLegacy;
         main.addEventListener('click', saveOldBackup);
         // Preserve an old v7 backup even if there was a previous manual trial import.
         // An import marker from that trial does NOT prove the two versions still agree.
@@ -270,7 +272,7 @@
                     pendingSnapshot = next;
                     const warning = document.createElement('p');
                     warning.setAttribute('role','alert');
-                    warning.textContent = '保存容量が不足しています。両版のデータは変更せずに表示しています。「データ → バックアップ保存」で全クラスを端末に保存してください。ブラウザのサイトデータは消さないでください。';
+                    warning.textContent = '保存容量が不足しています。両版のデータは変更せずに表示しています。「データ → 書き出す」で全クラスを端末に保存してください。ブラウザのサイトデータは消さないでください。';
                     document.body.prepend(warning);
                 }
             }
@@ -293,8 +295,6 @@
         }
         if (localStorage.getItem(restoredDataKey) !== null || localStorage.getItem(SYSTEM) !== null ||
             localStorage.getItem(DATA + 'class_default') !== null) offerRegularRecoveryOnStartup = async () => {};
-        byId('delete-all-data-title').textContent = 'このブラウザの座席データをすべて削除しますか？';
-        byId('delete-all-data-modal').querySelector('p').textContent = '現在の全クラス・名簿・座席配置・履歴・候補・ルール・設定を削除します。旧版から引き継いだときの元データは削除されません。元に戻せません。';
         showDeleteAllDataCompleteNotice = () => {
             const url = new URL(location.href);
             if (url.searchParams.get('cleared') !== '1') return;

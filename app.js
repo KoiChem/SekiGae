@@ -1274,10 +1274,6 @@ function markExportedLegacyRoster(backup, id, value) {
 let pendingRegularRecovery = false;
 /** 全データ削除モーダルとバックアップ選択モーダルの往復状態 */
 let exportBackupReturnTarget = null;
-let deleteAllDataEscListener = null;
-let deleteAllDataRestoreTarget = null;
-let sampleDeleteInfoEscListener = null;
-let sampleDeleteInfoRestoreTarget = null;
 let seatTrackTouchTimer = null;
 let seatTouchGesture = null;
 let suppressSeatClickUntil = 0;
@@ -8640,7 +8636,7 @@ async function deleteSelectedHistory() {
 }
 async function clearAllHistories() {
     if(histories.length === 0 && shuffleCandidates.length === 0) return await appAlert("削除する履歴がありません。");
-    if(await appConfirm("【確認】過去の座席履歴とシャッフル候補をすべて削除します。\nペアの重複制限やローテーション制限もクリアされます。\n（新学期や席替えルールのリセットに最適です）\nよろしいですか？","履歴をリセット")) {
+    if(await appConfirm("「" + getCurrentClassName() + "」の座席履歴とシャッフル候補をすべて削除します。元に戻せません。\n名簿・現在の座席・配置条件は残ります。過去の席やペアの記録は、次の抽選に使われません。","履歴と候補を削除")) {
         if (!saveCurrentClassData({ histories: [], shuffleCandidates: [] })) return;
         histories = [];
         shuffleCandidates = [];
@@ -8666,37 +8662,22 @@ function openDeleteAllDataModal(statusMessage = '') {
     const input = document.getElementById('delete-all-data-confirm-input');
     const status = document.getElementById('delete-all-data-status');
     if (!modal || !input) return;
-    deleteAllDataRestoreTarget = document.activeElement;
     input.value = '';
     if (status) {
         status.textContent = statusMessage;
         status.hidden = !statusMessage;
     }
     updateDeleteAllDataConfirmButton();
-    modal.style.display = 'flex';
+    if (!modal.open) modal.showModal();
     input.focus();
-    if (!deleteAllDataEscListener) {
-        deleteAllDataEscListener = event => {
-            if (event.key === 'Escape' || event.key === 'Esc') closeDeleteAllDataModal();
-        };
-        document.addEventListener('keydown', deleteAllDataEscListener);
-    }
 }
 
-function hideDeleteAllDataModal(restoreFocus = true) {
-    const modal = document.getElementById('delete-all-data-modal');
-    if (modal) modal.style.display = 'none';
-    if (deleteAllDataEscListener) {
-        document.removeEventListener('keydown', deleteAllDataEscListener);
-        deleteAllDataEscListener = null;
-    }
-    if (restoreFocus && deleteAllDataRestoreTarget && typeof deleteAllDataRestoreTarget.focus === 'function') {
-        deleteAllDataRestoreTarget.focus();
-    }
+function hideDeleteAllDataModal() {
+    document.getElementById('delete-all-data-modal')?.close();
 }
 
 function closeDeleteAllDataModal() {
-    hideDeleteAllDataModal(true);
+    hideDeleteAllDataModal();
 }
 
 function updateDeleteAllDataConfirmButton() {
@@ -8708,7 +8689,7 @@ function updateDeleteAllDataConfirmButton() {
 
 function openExportBackupFromDeleteAllModal() {
     if (SAMPLE_MODE) return;
-    hideDeleteAllDataModal(false);
+    hideDeleteAllDataModal();
     exportBackupReturnTarget = 'delete-all-data';
     openExportBackupModal();
 }
@@ -8739,7 +8720,7 @@ function confirmDeleteAllData() {
     const input = document.getElementById('delete-all-data-confirm-input');
     if (!input || input.value.trim() !== '全削除') return;
     deleteAllSekiGaeStoredData();
-    hideDeleteAllDataModal(false);
+    hideDeleteAllDataModal();
     const url = new URL(window.location.href);
     url.searchParams.set('cleared', '1');
     location.replace(url.pathname + url.search + url.hash);
@@ -8756,28 +8737,12 @@ function showDeleteAllDataCompleteNotice() {
 function openSampleDeleteInfoModal() {
     const modal = document.getElementById('sample-delete-info-modal');
     if (!modal) return;
-    sampleDeleteInfoRestoreTarget = document.activeElement;
-    modal.style.display = 'flex';
-    const closeButton = modal.querySelector('button');
-    if (closeButton) closeButton.focus();
-    if (!sampleDeleteInfoEscListener) {
-        sampleDeleteInfoEscListener = event => {
-            if (event.key === 'Escape' || event.key === 'Esc') closeSampleDeleteInfoModal();
-        };
-        document.addEventListener('keydown', sampleDeleteInfoEscListener);
-    }
+    if (!modal.open) modal.showModal();
+    modal.querySelector('button')?.focus();
 }
 
 function closeSampleDeleteInfoModal() {
-    const modal = document.getElementById('sample-delete-info-modal');
-    if (modal) modal.style.display = 'none';
-    if (sampleDeleteInfoEscListener) {
-        document.removeEventListener('keydown', sampleDeleteInfoEscListener);
-        sampleDeleteInfoEscListener = null;
-    }
-    if (sampleDeleteInfoRestoreTarget && typeof sampleDeleteInfoRestoreTarget.focus === 'function') {
-        sampleDeleteInfoRestoreTarget.focus();
-    }
+    document.getElementById('sample-delete-info-modal')?.close();
 }
 
 /** 旧バージョンの appStorage キーを現在の PREFIX に正規化 */
@@ -8843,12 +8808,14 @@ async function openExportBackupModal() {
     });
     const deleteContextNote = document.getElementById('export-delete-context-note');
     if (deleteContextNote) deleteContextNote.hidden = exportBackupReturnTarget !== 'delete-all-data';
-    document.getElementById('export-backup-modal').style.display = 'flex';
+    const modal = document.getElementById('export-backup-modal');
+    if (!modal.open) modal.showModal();
+    modal.oncancel = event => { event.preventDefault(); closeExportBackupModal(); };
 }
 
 function closeExportBackupModal(options = {}) {
     const el = document.getElementById('export-backup-modal');
-    if (el) el.style.display = 'none';
+    if (el) el.close();
     const returnTarget = exportBackupReturnTarget;
     exportBackupReturnTarget = null;
     if (returnTarget === 'delete-all-data') {
@@ -9035,6 +9002,12 @@ function recoverRegularClasses(selectedIds) {
     return candidates.length;
 }
 
+function syncLegacyDataTools() {
+    const group = document.getElementById('legacy-data-tools');
+    if (!group) return;
+    group.hidden = !group.querySelector('button:not([hidden])');
+    if (group.hidden) group.open = false;
+}
 function updateRegularRecoveryButton() {
     const button = document.getElementById('btn-recover-regular-data');
     if (!button || SAMPLE_MODE) return;
@@ -9044,6 +9017,7 @@ function updateRegularRecoveryButton() {
         console.error('旧版データの確認エラー', error);
         button.hidden = false;
     }
+    syncLegacyDataTools();
 }
 
 async function offerRegularRecoveryOnStartup() {
@@ -9111,6 +9085,19 @@ async function confirmRegularRecovery(selectedIds) {
     }
 }
 
+// Classify the same persisted IDs and data keys that the import will write.
+// The initial unsaved UI placeholder is not a class in storage.
+function getBackupImportTargets(ids) {
+    const raw = readClassStorage(PREFIX + 'system');
+    const classes = raw === null ? [] : JSON.parse(raw).classes;
+    if (!Array.isArray(classes) || classes.some(c => !c || typeof c.id !== 'string')) {
+        throw new Error('現在のクラス一覧を読み込めません。');
+    }
+    const existing = new Map(classes.map(c => [c.id, c.name || c.id]));
+    return new Map(ids.filter(id => existing.has(id) || readClassStorage(PREFIX + 'data_' + id) !== null)
+        .map(id => [id, existing.get(id) || id]));
+}
+
 async function openImportBackupModal() {
     if (!pendingImportBackupData || typeof pendingImportBackupData !== 'object') {
         await appAlert('読み込みデータがありません。');
@@ -9124,6 +9111,9 @@ async function openImportBackupModal() {
     }
     const container = document.getElementById('import-class-checkboxes');
     if (!container) return;
+    let targets;
+    try { targets = pendingRegularRecovery ? new Map() : getBackupImportTargets(classes.map(c => c.id)); }
+    catch { await appAlert('保存したクラス一覧を読み込めません。元のデータは変更していません。'); return; }
     container.innerHTML = '';
     classes.forEach(c => {
         const label = document.createElement('label');
@@ -9132,17 +9122,24 @@ async function openImportBackupModal() {
         cb.checked = true;
         cb.value = c.id;
         cb.className = 'import-class-cb';
-        label.appendChild(cb);
-        label.appendChild(document.createTextNode(` ${c.name || c.id}`));
+        const name = document.createElement('span');
+        name.className = 'import-class-name';
+        name.textContent = c.name || c.id;
+        const badge = document.createElement('span');
+        badge.className = 'import-merge-badge' + (targets.has(c.id) ? ' is-overwrite' : '');
+        badge.textContent = targets.has(c.id) ? '上書き' : '追加';
+        label.append(cb, name, badge);
         container.appendChild(label);
     });
     const title = document.getElementById('import-backup-title');
     const note = document.getElementById('import-backup-note');
     const confirmButton = document.getElementById('import-backup-confirm');
     if (title) title.textContent = pendingRegularRecovery ? '引き継ぐ旧通常版のクラスを選択' : '読み込むクラスを選択';
-    if (note) note.textContent = pendingRegularRecovery
-        ? '選んだクラスを追加します。現在のクラスや旧版に残っているデータはそのまま保持します。'
-        : 'チェックしたクラスのデータのみ取り込みます（既存の同名クラスは上書き・マージされます）。';
+    if (note) {
+        note.textContent = repairableBackupRows.get(pendingImportBackupData)?.size
+            ? '番号の空欄・重複はそのまま読み込みます。次の配置前に名簿で確認してください。' : '';
+        note.hidden = !note.textContent;
+    }
     if (confirmButton) confirmButton.textContent = pendingRegularRecovery ? '引き継ぐ' : '読み込む';
     const modal = document.getElementById('import-backup-modal');
     if (!modal.open) modal.showModal();

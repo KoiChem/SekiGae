@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>SekiGae｜席替え</title>
 <link rel="stylesheet" href="styles.css?v=20261215-rules-flow">
-<link rel="stylesheet" href="redesign-storage.css?v=20261215-b1">
+<link rel="stylesheet" href="redesign-storage.css?v=20261222-data1">
 <link rel="stylesheet" href="redesign.css?v=20261221-edgebalance1">
 <link rel="stylesheet" href="redesign-print.css?v=20261221-gapview2">
 <link rel="stylesheet" href="redesign-history.css?v=20261217-plan-a1">
@@ -112,9 +112,9 @@
     </div>
 </div>
 
-<div id="export-backup-modal" class="modal-overlay">
+<dialog id="export-backup-modal" class="modal-overlay" aria-labelledby="export-backup-title">
     <div class="modal-content" style="max-width: 520px;">
-        <h2 style="border:none; font-size:1.35em; color: #2c3e50; margin-bottom: 8px;">バックアップに含めるクラス</h2>
+        <h2 id="export-backup-title" style="border:none; font-size:1.35em; color: #2c3e50; margin-bottom: 8px;">バックアップに含めるクラス</h2>
         <p style="font-size:0.9em; color:#555; margin: 0 0 8px 0; text-align:left;">チェックしたクラスのみを書き出します。バックアップには名簿、座席配置、履歴、設定が含まれます。</p>
         <p class="backup-privacy-note">個人情報を含むファイルです。適切な場所に保管し、不要になったら削除してください。</p>
         <p id="export-delete-context-note" class="backup-delete-context-note" hidden>全データ削除の前に作成するバックアップです。削除後に必要なクラスがすべて選ばれているか確認してください。</p>
@@ -128,17 +128,17 @@
             <button type="button" class="btn" style="padding:10px 22px;" onclick="confirmExportBackup()">書き出す</button>
         </div>
     </div>
-</div>
+</dialog>
 
-<div id="delete-all-data-modal" class="modal-overlay delete-all-data-modal" style="display:none;" aria-modal="true" role="alertdialog" aria-labelledby="delete-all-data-title">
+<dialog id="delete-all-data-modal" class="modal-overlay delete-all-data-modal" aria-modal="true" role="alertdialog" aria-labelledby="delete-all-data-title">
     <div class="modal-content delete-all-data-modal-content" style="max-width: 560px;">
-        <h2 id="delete-all-data-title">このブラウザの通常版データをすべて削除しますか？</h2>
-        <p>全クラスのクラス名、名簿、座席配置、履歴、シャッフル候補、ルール、表示・印刷設定を削除します。既存版のデータは削除しません。元に戻せません。</p>
-        <p>ダウンロード済みのバックアップ、PDF、印刷物、別の端末・ブラウザのデータは削除されません。</p>
+        <h2 id="delete-all-data-title">全クラスのデータを削除しますか？</h2>
+        <p>このブラウザの全クラスと、その名簿・配置・履歴・候補・条件・設定が消えます。元に戻せません。</p>
+        <p>書き出したファイルや別のブラウザのデータは残ります。<span id="delete-keeps-legacy" hidden>旧版の元データも残ります。</span></p>
         <p id="delete-all-data-status" class="delete-all-data-status" aria-live="polite" hidden></p>
         <div class="delete-all-data-backup-row">
             <span>必要な場合は、先にバックアップを作成してください。</span>
-            <button type="button" class="btn btn-outline" onclick="openExportBackupFromDeleteAllModal()">バックアップ保存</button>
+            <button type="button" class="btn btn-outline" onclick="openExportBackupFromDeleteAllModal()">バックアップを書き出す</button>
         </div>
         <label class="delete-all-data-confirm-label" for="delete-all-data-confirm-input">確認のため「全削除」と入力してください。</label>
         <input id="delete-all-data-confirm-input" class="delete-all-data-confirm-input" type="text" autocomplete="off" autocapitalize="off" spellcheck="false" inputmode="text" oninput="updateDeleteAllDataConfirmButton()">
@@ -147,9 +147,9 @@
             <button type="button" id="delete-all-data-confirm-button" class="btn btn-danger" disabled onclick="confirmDeleteAllData()">全データを削除</button>
         </div>
     </div>
-</div>
+</dialog>
 
-<div id="sample-delete-info-modal" class="modal-overlay sample-delete-info-modal" style="display:none;" aria-modal="true" role="dialog" aria-labelledby="sample-delete-info-title">
+<dialog id="sample-delete-info-modal" class="modal-overlay sample-delete-info-modal" aria-modal="true" role="dialog" aria-labelledby="sample-delete-info-title">
     <div class="modal-content sample-delete-info-modal-content" style="max-width: 540px;">
         <h2 id="sample-delete-info-title">全データ削除機能について</h2>
         <p>正式版では、全クラスの名簿、座席配置、履歴、シャッフル候補、ルール、表示・印刷設定を削除できます。削除前にはバックアップを作成でき、確認のため「全削除」の入力が必要です。</p>
@@ -159,12 +159,12 @@
             <a class="btn" href="./index.html" target="_blank" rel="noopener">正式版を開く</a>
         </div>
     </div>
-</div>
+</dialog>
 
 <dialog id="import-backup-modal" class="modal-overlay" aria-labelledby="import-backup-title">
     <div class="modal-content" style="max-width: 520px;">
         <h2 id="import-backup-title" style="border:none; font-size:1.35em; color: #2c3e50; margin-bottom: 8px;">読み込むクラスを選択</h2>
-        <p id="import-backup-note" style="font-size:0.9em; color:#555; margin: 0 0 12px 0; text-align:left;">チェックしたクラスのデータのみ取り込みます（既存の同名クラスは上書き・マージされます）。</p>
+        <p id="import-backup-note" style="font-size:0.9em; color:#555; margin: 0 0 12px 0; text-align:left;"></p>
         <div id="import-class-checkboxes" class="backup-class-checkboxes"></div>
         <div style="display:flex; gap:10px; justify-content:center; flex-wrap:wrap; margin-top:10px;">
             <button type="button" class="btn btn-outline" style="padding:6px 14px;" onclick="toggleImportClasses(true)">全選択</button>
@@ -445,19 +445,23 @@
   <section id="data-tools" class="b-popover" role="region" aria-label="データ管理" hidden>
     <div class="b-between"><h2>データ管理</h2><button type="button" class="b-icon-only b-close" aria-label="データ管理を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
     <b class="b-class-name"></b>
-            <p class="local-data-note">名簿や座席表はこのブラウザに保存されます。別の端末へ移すときはバックアップを使ってください。</p>
-            <div class="backup-actions">
-                <button type="button" id="redesign-storage-button" class="btn btn-outline" hidden>旧版のバックアップを保存</button>
-                <button class="btn btn-outline" style="font-size:0.85em;" onclick="openExportBackupModal()">バックアップ保存</button>
-                <input type="file" id="import-file" accept=".json,.JSON,application/json" style="position:absolute;width:0;height:0;opacity:0;pointer-events:none;" tabindex="-1" aria-hidden="true">
-                <button type="button" class="btn btn-outline" style="font-size:0.85em;" onclick="triggerBackupImportPicker()">バックアップ読込</button>
-                <button id="btn-recover-regular-data" type="button" class="btn btn-outline" hidden onclick="openRegularRecovery()">旧通常版のデータを引き継ぐ</button>
-            </div>
-            <p id="backup-status" class="backup-status" role="status">このクラスの書き出し：記録なし</p>
+    <p class="local-data-note">保存先：このブラウザ</p>
+    <div class="backup-actions data-transfer">
+      <button type="button" class="btn btn-outline" onclick="openExportBackupModal()">書き出す</button>
+      <button type="button" class="btn btn-outline" onclick="triggerBackupImportPicker()">読み込む</button>
+      <input type="file" id="import-file" accept=".json,.JSON,application/json" hidden tabindex="-1">
+    </div>
+    <p id="backup-status" class="backup-status" role="status">このクラスの書き出し：記録なし</p>
+    <details id="legacy-data-tools" hidden><summary>旧版データ</summary>
+      <div class="backup-actions">
+        <button type="button" id="redesign-storage-button" class="btn btn-outline" hidden>旧版を書き出す</button>
+        <button id="btn-recover-regular-data" type="button" class="btn btn-outline" hidden onclick="openRegularRecovery()">旧版のクラスを追加</button>
+      </div>
+    </details>
             <hr class="history-danger-divider">
             <div class="history-danger-actions">
-                <button class="btn btn-danger history-reset-button" onclick="clearAllHistories()">クラス履歴リセット</button>
-                <button class="btn btn-danger history-reset-button history-delete-all-button" onclick="openDeleteAllDataFlow()">全データ削除</button>
+                <button class="btn btn-danger history-reset-button" onclick="clearAllHistories()">このクラスの履歴を削除</button>
+                <button class="btn btn-danger history-reset-button history-delete-all-button" onclick="openDeleteAllDataFlow()">全クラスのデータを削除</button>
             </div>
   </section>
   <section id="orientation-tools" class="b-popover" role="region" aria-label="画面の向き" hidden>
@@ -917,10 +921,10 @@
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" onclick="closeSeatSizeModal()">キャンセル</button><button type="button" class="btn" id="seat-size-apply" onclick="applySeatResize()">変更する</button></div>
 </dialog>
 <script src="redesign-roster.js?v=20261218-roster4"></script>
-<script src="app.js?v=20261222-firstuse2" data-grid="redesign"></script>
+<script src="app.js?v=20261222-data1" data-grid="redesign"></script>
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
-<script src="redesign-storage.js?v=20261222-firstuse2"></script>
+<script src="redesign-storage.js?v=20261222-data1"></script>
 <script src="redesign.js?v=20261222-firstuse2"></script>
 <script src="redesign-print.js?v=20261221-gapview1"></script>
 <script src="redesign-print-contrast.js?v=20261218-paper1"></script>
