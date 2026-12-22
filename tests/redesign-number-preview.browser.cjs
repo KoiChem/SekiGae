@@ -12,7 +12,7 @@ const {chromium,webkit}=require('playwright');
             if(u.origin!=='https://seat.test'||!/^\/[\w.-]+\.(js|css|html|json)$/.test(u.pathname))return r.abort();
             return r.fulfill({path:path.join(__dirname,'..',u.pathname.slice(1))});
         });
-        await p.goto(base+'redesign.html');
+        await p.goto(base+'index.html');
         await p.evaluate(()=>{
             setGridDimensions(6,6);
             applyParsedRosterRows(Array.from({length:35},(_,i)=>({id:String(i+1).padStart(2,'0'),name:'練習'+(i+1),kana:'',gender:i%2?'男':'女',attr1:'',attr2:'',flags:''})),'replace');

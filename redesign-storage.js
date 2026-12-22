@@ -1,14 +1,15 @@
-// 新画面の独立した保存先。app.js の初期化より前に、保存窓口だけを差し替える。
-// バックアップとクラスデータのキーは従来の v7 のまま。通常版は読み取りのみ。
+// 正式版は以前のリデザイン版の保存先を継続。従来版の原本は読み取り専用。
+// バックアップとクラスデータのキーは従来の v7 のまま。
 (() => {
     'use strict';
     const byId = id => document.getElementById(id);
     const STORE = 'SekiGaeRedesign_v7';
-    const COPIED = PREFIX + 'copied';
+    const PROMOTED = PREFIX + 'official_202612';
     const SYSTEM = PREFIX + 'system';
     const DATA = PREFIX + 'data_';
     let snapshot;
     let stale = false;
+    let pendingSnapshot = null;
 
     function markConflict() {
         if (stale) return;
@@ -28,6 +29,7 @@
         if (value === null) localStorage.removeItem(STORE);
         else localStorage.setItem(STORE, value);
         snapshot = value;
+        pendingSnapshot = null;
     }
 
     function installStore() {
@@ -35,7 +37,7 @@
         // アプリの一括書込と同じ、一つの復元スナップショットだけを公開。
         // 空でも {} を返し、旧版データの自動取り込みはせず、明示操作でコピーする。
         appStorage.getItem = key => {
-            if (key === restoredDataKey) return snapshot ?? '{}';
+            if (key === restoredDataKey) return pendingSnapshot ?? snapshot ?? '{}';
             if (!key.startsWith(PREFIX)) return localStorage.getItem(key); // 旧版の引き継ぎ
             const data = readRestoredData();
             // 初期クラスは改名・追加まで一覧キーがない。他のクラスを読み込む時も一覧に残す。
@@ -51,7 +53,7 @@
         };
         // writeClassStorageBatch の重複キー掃除は不要。全削除でも新画面の一個だけが対象。
         appStorage.removeItem = key => {
-            if (key === restoredDataKey) return writeSnapshot(null);
+            if (key === restoredDataKey) return writeSnapshot(hasPriorSource() ? JSON.stringify({ [PROMOTED]: '1' }) : null);
             if (key === UI_LAYOUT_STORAGE_KEY) {
                 const data = readRestoredData();
                 delete data[key];
@@ -120,8 +122,10 @@
         const openImport = openImportBackupModal;
         openImportBackupModal = async () => {
             await openImport();
-            if (!pendingRegularRecovery) byId('import-backup-note').textContent =
-                '選んだクラスを追加します。同じクラスIDがある場合は、上書きの前に確認します。';
+            if (!pendingRegularRecovery) {
+                byId('import-backup-note').textContent = '選んだクラスを追加します。同じクラスIDがある場合は、上書きの前に確認します。' +
+                    (repairableBackupRows.get(pendingImportBackupData)?.size ? '番号に空欄・重複がある記録は、そのまま復元します。新しく配置する前に名簿で番号を確認してください。' : '');
+            }
         };
         const importFile = confirmImportBackup;
         confirmImportBackup = mayReplace(async () => {
@@ -167,97 +171,125 @@
         return { currentClassId: system.currentClassId, classes };
     }
 
-    function readSources() {
+    function readSources(all = false) {
         const current = sourceFor(PREFIX);
-        if (current) return [current];
-        return [sourceFor(OLD_REGULAR_PREFIX), sourceFor(OLD_TRIAL_PREFIX)].filter(Boolean);
+        if (current && !all) return [current];
+        return [current, sourceFor(OLD_REGULAR_PREFIX), sourceFor(OLD_TRIAL_PREFIX)].filter(Boolean);
     }
 
-    function addCopies(sources) {
-        const out = readRestoredData();
-        if (out[COPIED] || systemReadFailed || classReadFailed) throw new Error('現在の保存データを確認してください。');
-        const empty = out[SYSTEM] == null && out[DATA + 'class_default'] == null;
-        const classes = empty ? [] : [...appData.classes];
-        const ids = new Set(classes.map(entry => entry.id));
-        let firstId = '';
+    function hasPriorSource() {
+        return [PREFIX, OLD_TRIAL_PREFIX, ...OLD_REGULAR_DATA_PREFIXES].some(p =>
+            ['restored', 'system', 'data_class_default'].some(k => localStorage.getItem(p + k) !== null));
+    }
+
+    // Keep full class JSON strings (including newer/unknown fields), not reserialized UI models.
+    function merged(base, sources) {
+        const out = { ...base };
+        const read = k => Object.hasOwn(base, k) ? base[k] : null;
+        const existing = readPreviousClassSystem(PREFIX, read);
+        const classes = existing ? existing.classes.map(c => ({ ...c })) : [];
+        const ids = new Set(classes.map(c => c.id));
+        if (ids.size !== classes.length) throw new Error('クラス重複');
+        const reserved = new Set(sources.flatMap(source => source.classes.map(c => c.id)));
+        let active = existing?.currentClassId || '';
         for (const source of sources) {
-            for (const { id, name, data } of source.classes) {
-                let next = id, seq = 1;
-                while (ids.has(next) || out[DATA + next] != null) next = id + '_copy' + seq++;
+            let sourceActive = '';
+            for (const {id, name, data} of source.classes) {
+                let next = id;
+                if (ids.has(id) || Object.hasOwn(out, DATA + id)) {
+                    const matches = c => (out[DATA + c.id] ?? null) === data;
+                    // Match only the exact ID or an earlier explicit-copy ID with identical name AND data.
+                    const same = classes.find(c => matches(c) && ((c.id === id && c.name === name) ||
+                        (c.id.startsWith(id + '_copy') && /^\d+$/.test(c.id.slice((id + '_copy').length)) && c.name === name + '（コピー）')));
+                    if (same) {
+                        if (source.currentClassId === id) sourceActive = same.id;
+                        continue;
+                    }
+                    next = id + '_legacy';
+                    let n = 2;
+                    while (ids.has(next) || reserved.has(next) || Object.hasOwn(out, DATA + next)) next = id + '_legacy' + n++;
+                }
                 ids.add(next);
-                classes.push({ id: next, name: next === id ? name : name + '（コピー）' });
-                out[DATA + next] = data;
-                if (!firstId && source.currentClassId === id) firstId = next;
+                classes.push({id: next, name: next === id ? name : name + '（旧版）'});
+                if (data !== null) out[DATA + next] = data;
+                if (id === source.currentClassId) sourceActive = next;
             }
+            active ||= sourceActive;
         }
-        out[SYSTEM] = JSON.stringify({ classes, currentClassId: firstId || classes[0].id });
-        out[COPIED] = '1';
-        const layout = localStorage.getItem(UI_LAYOUT_STORAGE_KEY);
-        if (!out[UI_LAYOUT_STORAGE_KEY] && (layout === 'portrait' || layout === 'landscape')) out[UI_LAYOUT_STORAGE_KEY] = layout;
-        writeSnapshot(JSON.stringify(out));
+        if (classes.length) out[SYSTEM] = JSON.stringify({...existing, classes,
+            currentClassId: ids.has(active) ? active : classes[0].id});
+        return out;
     }
 
-    async function copy() {
-        if (pendingInput() || previewAssignment || isCalculating || exceptionMode) {
-            return appAlert('未保存の入力や作業中の配置があります。作業を終えてからコピーしてください。');
-        }
+    function saveOldBackup() {
         try {
-            const sources = readSources();
-            const count = sources.reduce((n, item) => n + item.classes.length, 0);
-            if (!count) return appAlert('このブラウザにコピーできるクラスがありません。');
-            if (!await appConfirm('通常版の' + count + 'クラスを、名簿・配置・履歴・設定ごと追加します。元のデータは残り、以後は別々に保存されます。', 'コピーする')) return;
-            if (JSON.stringify(sources) !== JSON.stringify(readSources())) {
-                return appAlert('通常版のデータが変わりました。もう一度コピーしてください。');
+            const out = merged({}, readSources(true));
+            if (!out[SYSTEM]) return appAlert('書き出せる旧版のクラスはありません。');
+            for (const c of JSON.parse(out[SYSTEM]).classes) {
+                out[DATA + c.id] ??= JSON.stringify({students: []});
+                markExportedLegacyRoster(out, c.id, out[DATA + c.id]);
             }
-            addCopies(sources);
-            location.reload();
-        } catch (error) {
-            const reason = error.name === 'QuotaExceededError' ? 'ブラウザの保存容量が不足しています。' : '保存データとブラウザの設定を確認してください。';
-            await appAlert('コピーできませんでした。' + reason + '元のデータと現在のクラスはそのままです。');
+            const link = document.createElement('a');
+            const url = URL.createObjectURL(new Blob([JSON.stringify(out)], {type:'application/json'}));
+            link.href = url;
+            link.download = 'SekiGae_旧版バックアップ.json';
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(url), 30000);
+        } catch {
+            appAlert('旧版のバックアップを作れませんでした。元データは変更していません。');
         }
     }
 
-    function setupCopy() {
+    function setupPromotion() {
         const main = byId('redesign-storage-button');
-        const start = byId('redesign-copy-start');
-        const hasSource = prefix => ['restored', 'system', 'data_class_default'].some(suffix =>
-            localStorage.getItem(prefix + suffix) !== null);
-        // 現行の名簿が残っているとき、v6 の古いクラスだけを先に勧めない。
-        // 旧通常版の選択復元は「データ」から引き続き利用できる。
-        if (hasSource(PREFIX)) offerRegularRecoveryOnStartup = async () => {};
-        const available = () => hasSource(PREFIX) || hasSource(OLD_TRIAL_PREFIX)
-            || localStorage.getItem(OLD_REGULAR_PREFIX + 'system') !== null
-            || OLD_REGULAR_DATA_PREFIXES.some(prefix => localStorage.getItem(prefix + 'data_class_default') !== null);
-        const update = () => {
-            try {
-                const out = readRestoredData();
-                main.hidden = !!out[COPIED] || !available();
-                start.hidden = main.hidden || out[SYSTEM] != null || out[DATA + 'class_default'] != null;
-            } catch {
-                main.hidden = start.hidden = true;
+        const raw = readRestoredData();
+        if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('保存形式');
+        const has = hasPriorSource();
+        main.hidden = !has;
+        main.addEventListener('click', saveOldBackup);
+        // Preserve an old v7 backup even if there was a previous manual trial import.
+        // An import marker from that trial does NOT prove the two versions still agree.
+        if (has && raw[PROMOTED] !== '1') {
+            const sources = readSources();
+            if (sources.length) {
+                const out = merged(raw, sources);
+                const legacyOverlay = JSON.parse(localStorage.getItem(restoredDataKey) || '{}');
+                for (const k of [UI_LAYOUT_STORAGE_KEY, regularRecoveryKey, regularRecoveryNoticeKey]) {
+                    const v = Object.hasOwn(legacyOverlay, k) ? legacyOverlay[k] : localStorage.getItem(k);
+                    if (!Object.hasOwn(out, k) && typeof v === 'string') out[k] = v;
+                }
+                out[PROMOTED] = '1';
+                const next = JSON.stringify(out);
+                try { writeSnapshot(next); }
+                catch (e) {
+                    if (e.name !== 'QuotaExceededError') throw e;
+                    // Do not present an empty classroom. The merged data remain exportable without
+                    // writing anything. Subsequent saves still report failures through the normal UI.
+                    pendingSnapshot = next;
+                    const warning = document.createElement('p');
+                    warning.setAttribute('role','alert');
+                    warning.textContent = '保存容量が不足しています。両版のデータは変更せずに表示しています。「データ → バックアップ保存」で全クラスを端末に保存してください。ブラウザのサイトデータは消さないでください。';
+                    document.body.prepend(warning);
+                }
             }
-        };
-        main.addEventListener('click', copy);
-        start.addEventListener('click', copy);
-        window.addEventListener('storage', update);
-        update();
-        const note = document.querySelector('.local-data-note');
-        if (note) note.textContent = '新画面のデータはこのブラウザ内に保存され、通常版とは同期しません。別の環境へはバックアップで移せます。';
-        byId('delete-all-data-title').textContent = 'このブラウザの新画面のデータをすべて削除しますか？';
-        byId('delete-all-data-modal').querySelector('p').textContent = '新画面の全クラス・名簿・座席配置・履歴・候補・ルール・設定を削除します。通常版のデータは残ります。元に戻せません。';
+        }
+        if (localStorage.getItem(restoredDataKey) !== null || localStorage.getItem(SYSTEM) !== null ||
+            localStorage.getItem(DATA + 'class_default') !== null) offerRegularRecoveryOnStartup = async () => {};
+        byId('delete-all-data-title').textContent = 'このブラウザの座席データをすべて削除しますか？';
+        byId('delete-all-data-modal').querySelector('p').textContent = '現在の全クラス・名簿・座席配置・履歴・候補・ルール・設定を削除します。旧版から引き継いだときの元データは削除されません。元に戻せません。';
         showDeleteAllDataCompleteNotice = () => {
             const url = new URL(location.href);
             if (url.searchParams.get('cleared') !== '1') return;
             url.searchParams.delete('cleared');
             history.replaceState(null, '', url);
-            showFormNotice('新画面のデータを削除しました。通常版のデータは残っています。', 'success');
+            showFormNotice('現在の座席データを削除しました。', 'success');
         };
     }
 
     if (!SAMPLE_MODE) {
         try {
             installStore();
-            setupCopy();
+            setupPromotion();
         } catch {
             // ストレージが禁止された環境でも、通常版へのフォールバック書込はしない。
             const dialog = document.createElement('dialog');
@@ -265,9 +297,9 @@
             dialog.className = 'app-dialog';
             dialog.setAttribute('aria-label', 'ブラウザの保存設定を確認してください');
             const message = document.createElement('p');
-            message.textContent = '保存先を開けません。ブラウザのサイトデータ保存を許可して再読み込みするか、保存せずにサンプルでお試しください。';
+            message.textContent = '保存データを安全に開けなかったため、上書きせず停止しました。サイトデータは削除せず、ブラウザの保存設定を確認して再読み込みしてください。サンプルは保存せずに利用できます。';
             const link = document.createElement('a');
-            link.href = './redesign.html?sample=1';
+            link.href = './index.html?sample=1';
             link.textContent = 'サンプルで試す';
             dialog.append(message, link);
             document.body.append(dialog);

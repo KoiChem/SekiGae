@@ -17,7 +17,7 @@ const {chromium, webkit} = require('playwright');
         });
         for (const [width,height] of [[1366,904],[1280,846],[1024,660],[820,1060],[390,844],[320,568]]) {
             await page.setViewportSize({width,height});
-            await page.goto('https://palette.test/redesign.html?sample=1');
+            await page.goto('https://palette.test/index.html?sample=1');
             await page.getByRole('button',{name:'サンプルを使い始める'}).tap();
             for (const print of [false,true]) {
                 if (print) await page.tap('#btn-open-print');

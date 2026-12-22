@@ -3,13 +3,17 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-<title>SekiGae</title>
+<title>SekiGae｜席替え</title>
 <link rel="stylesheet" href="styles.css?v=20261215-rules-flow">
+<link rel="stylesheet" href="redesign-storage.css?v=20261215-b1">
+<link rel="stylesheet" href="redesign.css?v=20261221-edgebalance1">
+<link rel="stylesheet" href="redesign-print.css?v=20261221-gapview2">
+<link rel="stylesheet" href="redesign-history.css?v=20261217-plan-a1">
 <style id="print-page-orientation-style" media="print">
 @page { size: A4 landscape; margin: 10mm; }
 </style>
 </head>
-<body class="font-gothic ui-layout-landscape">
+<body class="font-gothic ui-layout-landscape redesign" inert>
 
 <dialog id="sample-mode-modal" class="modal-overlay sample-mode-modal" aria-modal="true" role="dialog" aria-labelledby="sample-mode-title">
     <div class="modal-content sample-mode-modal-content">
@@ -24,57 +28,73 @@
     </div>
 </dialog>
 
-<div id="checkerboard-pattern-modal" class="modal-overlay">
+<dialog aria-labelledby="b-checkerboard-title" id="checkerboard-pattern-modal" class="modal-overlay">
     <div class="modal-content" style="max-width: 720px;">
-        <h2 style="border:none; font-size:1.4em; color: #2c3e50; margin-bottom: 6px;">市松：枠の選択</h2>
+        <h2 id="b-checkerboard-title" style="border:none; font-size:1.4em; color: #2c3e50; margin-bottom: 6px;">市松の設定</h2>
         <p style="font-size:0.95em; color:#555; margin: 4px 0 14px 0;">
-            左上席（= <b>a1席</b>、<span style="color:#2980b9;">教卓側の左端</span>）の性別を選んでください。
+            教卓から見て左端の席（a1）の性別を選びます。
         </p>
         <div id="checkerboard-pattern-options" class="cb-options"></div>
         <div style="display:flex; gap:10px; justify-content:center; margin-top:14px;">
             <button class="btn btn-outline" onclick="cancelCheckerboardPattern()">キャンセル</button>
         </div>
     </div>
-</div>
+</dialog>
 
-<div id="modal-overlay" class="modal-overlay">
+<dialog aria-labelledby="b-exception-title" id="modal-overlay" class="modal-overlay">
     <div class="modal-content">
-        <h2 style="color: #e74c3c; border:none; font-size:1.4em;">例外席の選択</h2>
+        <h2 id="b-exception-title" style="color: #e74c3c; border:none; font-size:1.4em;">例外席の選択</h2>
         <p id="modal-text" style="font-weight: bold; font-size: 1.1em; line-height: 1.5;"></p>
         <button class="btn" style="padding: 10px 20px; font-size: 1.1em;" onclick="startExceptionSelection()">OK (盤面で選択する)</button>
         <div style="margin-top: 15px;">
             <button class="btn btn-outline" style="padding: 6px 15px;" onclick="cancelExceptionMode()">キャンセル</button>
         </div>
     </div>
-</div>
+</dialog>
 
-<div id="sort-modal-overlay" class="modal-overlay">
+<dialog aria-labelledby="b-sort-title" id="sort-modal-overlay" class="modal-overlay">
     <div class="modal-content">
-        <h2 style="border:none; font-size:1.4em; color: #2c3e50;">整列モード設定</h2>
-        <p style="font-size: 0.9em; color: #666; margin-bottom: 20px;">番号順に座席を埋めます。（空席は自動でスキップされます）</p>
-        <div style="text-align: left; margin: 0 auto 20px auto; display: inline-block; line-height: 2;">
-            <div style="margin-bottom: 10px;">
-                <span style="font-weight: bold; display: inline-block; width: 120px;">開始位置:</span>
-                <label><input type="radio" name="sort-start" value="left" onchange="updateSortHighlight()" checked> 教卓側 左端</label>
-                <label style="margin-left: 15px;"><input type="radio" name="sort-start" value="right" onchange="updateSortHighlight()"> 教卓側 右端</label>
+        <h2 id="b-sort-title">番号順の設定</h2>
+        <div class="b-order-layout">
+            <fieldset class="b-order-start">
+                <legend>開始位置 <small>教卓から見て</small></legend>
+                <div class="b-order-cards">
+                    <label class="b-order-card">
+                        <span class="b-order-heading"><input type="radio" name="sort-start" value="left" aria-describedby="b-order-desc-left" checked>左端から</span>
+                        <span class="b-order-figure" id="b-order-left" aria-hidden="true"></span>
+                    </label>
+                    <label class="b-order-card">
+                        <span class="b-order-heading"><input type="radio" name="sort-start" value="right" aria-describedby="b-order-desc-right">右端から</span>
+                        <span class="b-order-figure" id="b-order-right" aria-hidden="true"></span>
+                    </label>
+                </div>
+                <small class="b-order-note" id="b-order-kind">数字は並べる順番</small>
+                <span class="b-order-sr" id="b-order-desc-left"></span>
+                <span class="b-order-sr" id="b-order-desc-right"></span>
+            </fieldset>
+            <div class="b-sort-options">
+                <div role="group" aria-label="並べる方向">
+                    <span>並べる方向</span>
+                    <label><input type="radio" name="sort-dir" value="back" checked><span>後ろへ<small>（列優先）</small></span></label>
+                    <label><input type="radio" name="sort-dir" value="side"><span>横へ<small>（行優先）</small></span></label>
+                </div>
+                <div role="group" aria-label="折り返し">
+                    <span>折り返し</span>
+                    <label><input type="radio" name="sort-pattern" value="z" checked><span>Z型<small>（同じ側から）</small></span></label>
+                    <label><input type="radio" name="sort-pattern" value="s"><span>S型<small>（ヘビ型）</small></span></label>
+                </div>
             </div>
-            <div style="margin-bottom: 10px;">
-                <span style="font-weight: bold; display: inline-block; width: 120px;">並べる方向:</span>
-                <label><input type="radio" name="sort-dir" value="back" checked> 後ろ向き (列優先)</label>
-                <label style="margin-left: 15px;"><input type="radio" name="sort-dir" value="side"> 横向き (行優先)</label>
-            </div>
-            <div>
-                <span style="font-weight: bold; display: inline-block; width: 120px;">折り返し:</span>
-                <label><input type="radio" name="sort-pattern" value="z" checked> Z型 (同じ側から)</label>
-                <label style="margin-left: 15px;"><input type="radio" name="sort-pattern" value="s"> S型 (ヘビ型)</label>
+            <div class="b-order-detail" hidden>
+                <strong id="b-order-detail-title"></strong>
+                <span class="b-order-figure" id="b-order-actual" aria-hidden="true"></span>
             </div>
         </div>
-        <div style="display: flex; gap: 15px; justify-content: center;">
-            <button class="btn btn-outline" style="padding: 10px 20px; font-size: 1.1em;" onclick="closeSortModal()">キャンセル</button>
-            <button class="btn" style="padding: 10px 20px; font-size: 1.1em;" onclick="executeSort()">整列を実行</button>
+        <div class="b-sort-actions">
+            <button class="btn btn-outline" onclick="closeSortModal()">キャンセル</button>
+            <button class="btn" onclick="executeSort()">この順で並べる</button>
         </div>
     </div>
-</div>
+</dialog>
 
 <div id="progress-modal" class="modal-overlay">
     <div class="modal-content">
@@ -204,9 +224,9 @@
     </div>
 </dialog>
 
-<div id="edge-attr-warning-modal" class="modal-overlay edge-attr-warning-modal" style="display: none;" aria-modal="true" role="alertdialog">
+<dialog aria-labelledby="b-edge-title" id="edge-attr-warning-modal" class="modal-overlay edge-attr-warning-modal" style="display: none;" aria-modal="true" role="alertdialog">
     <div class="modal-content" style="max-width: 520px;">
-        <h2 style="border:none; font-size:1.35em; color: #2c3e50; margin-bottom: 10px;">教室の両側が窓側です</h2>
+        <h2 id="b-edge-title" style="border:none; font-size:1.35em; color: #2c3e50; margin-bottom: 10px;">教室の両側が窓側です</h2>
         <p style="font-size: 0.95em; line-height: 1.55; margin: 0 0 8px 0; text-align: left;">教卓から見て左端・右端のボタンがどちらも「窓」になっています。窓側・廊下側の公平化や優先設定は、少なくとも一端を廊下にしたときの想定で動作します。</p>
         <p style="font-size: 0.9em; color: #555; margin: 0 0 18px 0; text-align: left;">廊下側ボタンで一端を廊下に変更してから実行するか、このままシャッフルを続行してください。</p>
         <div style="display:flex; gap:12px; justify-content:center; flex-wrap:wrap;">
@@ -214,7 +234,7 @@
             <button type="button" class="btn" style="padding:10px 22px;" onclick="proceedEdgeAttrShuffleConfirm()">このままシャッフルを続行</button>
         </div>
     </div>
-</div>
+</dialog>
 
 <div id="excel-import-modal" class="modal-overlay excel-import-modal" style="display: none;" aria-modal="true">
     <div class="modal-content excel-import-modal-content">
@@ -240,7 +260,7 @@
         </div>
         <div id="excel-import-step-3" class="excel-import-step" style="display:none;">
             <h2 style="border:none; font-size:1.35em; color: #2c3e50; margin-bottom: 8px;">配置プレビュー（3/3）</h2>
-            <p style="font-size:0.9em; color:#555; margin:0 0 12px 0; text-align:left;">内容を確認し、盤面へ反映してください。履歴への保存はメイン画面の「座席を確定」で行います。空席はグレー表示です。</p>
+            <p style="font-size:0.9em; color:#555; margin:0 0 12px 0; text-align:left;">内容を確認し、盤面へ反映してください。履歴への保存はメイン画面の「この案で確定」で行います。使わない席はグレー表示です。</p>
             <div id="excel-import-preview-grid"></div>
             <div class="excel-import-actions">
                 <button type="button" class="btn btn-outline" onclick="goExcelImportStep2FromPreview()">戻る（ステップ2へ）</button>
@@ -302,7 +322,7 @@
         </fieldset>
         <button type="button" class="btn btn-outline print-toolbar-btn" id="btn-print-view-toggle" onclick="togglePrintView()">教員視点</button>
         <button type="button" class="btn btn-outline print-toolbar-btn" id="btn-print-settings-toggle" aria-expanded="false" aria-pressed="false" aria-controls="print-settings-panel" onclick="togglePrintSettingsPanel()">印刷項目・書式</button>
-        <button type="button" class="btn btn-outline print-toolbar-btn" id="btn-print-inactive-toggle" onclick="togglePrintInactiveDisplay()">空席: 非表示</button>
+        <button type="button" class="btn btn-outline print-toolbar-btn" id="btn-print-inactive-toggle" onclick="togglePrintInactiveDisplay()">使わない席 非表示</button>
     </div>
     <div id="print-advice" role="status" hidden></div>
     <div class="print-preview-help sr-only">用紙の向き・視点・印刷項目・書式を確認後、「印刷・PDF」を押してください</div>
@@ -314,11 +334,9 @@
             <p>クラスごとに保存。色・書体は座席表と共通です。</p>
         </div>
         <div class="print-settings-grid">
+            <div id="ps-panel-colors" class="print-settings-section"></div>
             <div id="ps-panel-layout" class="print-settings-section"></div>
-            <div class="print-settings-side-stack">
-                <div id="ps-panel-colors" class="print-settings-section"></div>
-                <div id="ps-panel-gender" class="print-settings-section"></div>
-            </div>
+            <div id="ps-panel-gender" class="print-settings-section"></div>
         </div>
         <div id="ps-status" class="sr-only" aria-live="polite"></div>
     </aside>
@@ -330,98 +348,107 @@
     <a href="./index.html" target="_blank" rel="noopener">通常版を開く</a>
 </div>
 
-<div class="tab-header no-print">
-    <button class="tab-btn active" aria-controls="tab-main" aria-pressed="true" onclick="switchTab('tab-main', event)">座席表・設定</button>
-    <button class="tab-btn" aria-controls="tab-students" aria-pressed="false" onclick="switchTab('tab-students', event)">名簿管理</button>
-    <div class="tab-utility-actions" aria-label="使い方、表示と印刷">
-        <a class="btn btn-outline tab-utility-btn" href="./guide.html" target="_blank" rel="noopener">使い方</a>
-        <button type="button" class="btn btn-outline tab-utility-btn" id="btn-ui-layout-toggle" onclick="toggleUiLayoutMode()" aria-pressed="true">画面: 横</button>
-        <button class="btn btn-outline tab-utility-btn" id="btn-main-view-toggle" onclick="toggleView()">教員視点</button>
-        <button class="btn btn-outline tab-utility-btn" id="btn-open-print" onclick="togglePrintMode()">印刷プレビュー</button>
-    </div>
-</div>
-
-<div id="tab-main" class="tab-content active">
-
-    <div id="board-status" class="no-print" role="status"></div>
-    <div id="preview-points-legend" class="preview-points-legend no-print" hidden>金枠の席は、今回の配置調整で優先ルールのポイントが残っている生徒です。</div>
-
-    <div class="classroom-wrapper" id="classroom">
-        <div class="desk-row">
-            <div class="desk-row-inner" id="desk-row-inner">
-                <button type="button" class="btn btn-outline edge-attr-btn" id="edge-btn-min" onclick="cycleEdgeAttr('min')" title="教卓から見て左端列の属性">廊下</button>
-                <div class="desk-teacher" id="desk-class-title">
-                    <span id="class-name-in-desk" class="class-name-in-desk-text"></span>
-                </div>
-                <button type="button" class="btn btn-outline edge-attr-btn" id="edge-btn-max" onclick="cycleEdgeAttr('max')" title="教卓から見て右端列の属性">窓</button>
-            </div>
+<!-- Local SVG symbols, Lucide and Feather. License at end of document. -->
+<svg aria-hidden="true" focusable="false" width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="symbol-UsersRound" viewBox="0 0 24 24"><path d="M18 21a8 8 0 0 0-16 0"/><circle cx="10" cy="8" r="5"/><path d="M22 20c0-3.37-2-6.5-4-8a5 5 0 0 0-.45-8.3"/></symbol>
+    <symbol id="symbol-LayoutGrid" viewBox="0 0 24 24"><rect width="7" height="7" x="3" y="3" rx="1"/><rect width="7" height="7" x="14" y="3" rx="1"/><rect width="7" height="7" x="14" y="14" rx="1"/><rect width="7" height="7" x="3" y="14" rx="1"/></symbol>
+    <symbol id="symbol-Printer" viewBox="0 0 24 24"><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><path d="M6 9V3a1 1 0 0 1 1-1h10a1 1 0 0 1 1 1v6"/><rect x="6" y="14" width="12" height="8" rx="1"/></symbol>
+    <symbol id="symbol-CircleHelp" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><path d="M12 17h.01"/></symbol>
+    <symbol id="symbol-Database" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5V19A9 3 0 0 0 21 19V5"/><path d="M3 12A9 3 0 0 0 21 12"/></symbol>
+    <symbol id="symbol-Ellipsis" viewBox="0 0 24 24"><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/><circle cx="5" cy="12" r="1"/></symbol>
+    <symbol id="symbol-X" viewBox="0 0 24 24"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></symbol>
+    <symbol id="symbol-Plus" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="M12 5v14"/></symbol>
+    <symbol id="symbol-Undo2" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 5.5 5.5a5.5 5.5 0 0 1-5.5 5.5H11"/></symbol>
+    <symbol id="symbol-Trash2" viewBox="0 0 24 24"><path d="M10 11v6"/><path d="M14 11v6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M3 6h18"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="symbol-Table2" viewBox="0 0 24 24"><path d="M9 3H5a2 2 0 0 0-2 2v4m6-6h10a2 2 0 0 1 2 2v4M9 3v18m0 0h10a2 2 0 0 0 2-2V9M9 21H5a2 2 0 0 1-2-2V9m0 0h18"/></symbol>
+    <symbol id="symbol-LockKeyhole" viewBox="0 0 24 24"><circle cx="12" cy="16" r="1"/><rect x="3" y="10" width="18" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3"/></symbol>
+    <symbol id="symbol-List" viewBox="0 0 24 24"><path d="M3 5h.01"/><path d="M3 12h.01"/><path d="M3 19h.01"/><path d="M8 5h13"/><path d="M8 12h13"/><path d="M8 19h13"/></symbol>
+    <symbol id="symbol-Check" viewBox="0 0 24 24"><path d="M20 6 9 17l-5-5"/></symbol>
+    <symbol id="symbol-CircleCheck" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><path d="m9 12 2 2 4-4"/></symbol>
+    <symbol id="symbol-FileText" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M10 9H8"/><path d="M16 13H8"/><path d="M16 17H8"/></symbol>
+    <symbol id="symbol-ClipboardPaste" viewBox="0 0 24 24"><path d="M11 14h10"/><path d="M16 4h2a2 2 0 0 1 2 2v1.344"/><path d="m17 18 4-4-4-4"/><path d="M8 4H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 1.793-1.113"/><rect x="8" y="2" width="8" height="4" rx="1"/></symbol>
+    <symbol id="symbol-Pencil" viewBox="0 0 24 24"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/><path d="m15 5 4 4"/></symbol>
+    <symbol id="symbol-ChevronRight" viewBox="0 0 24 24"><path d="m9 18 6-6-6-6"/></symbol>
+    <symbol id="symbol-ChevronLeft" viewBox="0 0 24 24"><path d="m15 18-6-6 6-6"/></symbol>
+    <symbol id="symbol-ChevronDown" viewBox="0 0 24 24"><path d="m6 9 6 6 6-6"/></symbol>
+    <symbol id="symbol-RefreshCw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 0 1 9-9 9.75 9.75 0 0 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/><path d="M21 12a9 9 0 0 1-9 9 9.75 9.75 0 0 1-6.74-2.74L3 16"/><path d="M8 16H3v5"/></symbol>
+    <symbol id="symbol-ListOrdered" viewBox="0 0 24 24"><path d="M11 5h10"/><path d="M11 12h10"/><path d="M11 19h10"/><path d="M4 4h1v5"/><path d="M4 9h2"/><path d="M6.5 20H3.4c0-1 2.6-1.925 2.6-3.5a1.5 1.5 0 0 0-2.6-1.02"/></symbol>
+    <symbol id="symbol-SlidersHorizontal" viewBox="0 0 24 24"><path d="M10 5H3"/><path d="M12 19H3"/><path d="M14 3v4"/><path d="M16 17v4"/><path d="M21 12h-9"/><path d="M21 19h-5"/><path d="M21 5h-7"/><path d="M8 10v4"/><path d="M8 12H3"/></symbol>
+    <symbol id="symbol-BookOpenText" viewBox="0 0 24 24"><path d="M12 7v14"/><path d="M16 12h2"/><path d="M16 8h2"/><path d="M3 18a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h5a4 4 0 0 1 4 4 4 4 0 0 1 4-4h5a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1h-6a3 3 0 0 0-3 3 3 3 0 0 0-3-3z"/><path d="M6 12h2"/><path d="M6 8h2"/></symbol>
+    <symbol id="symbol-FolderOpen" viewBox="0 0 24 24"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2"/></symbol>
+    <symbol id="symbol-ListFilter" viewBox="0 0 24 24"><path d="M2 5h20"/><path d="M6 12h12"/><path d="M9 19h6"/></symbol>
+    <symbol id="symbol-ArrowDownUp" viewBox="0 0 24 24"><path d="m3 16 4 4 4-4"/><path d="M7 20V4"/><path d="m21 8-4-4-4 4"/><path d="M17 4v16"/></symbol>
+    <symbol id="symbol-Columns3" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15 3v18"/></symbol>
+    <symbol id="symbol-Rows3" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M21 9H3"/><path d="M21 15H3"/></symbol>
+    <symbol id="symbol-Grid2x2" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="M3 12h18"/><rect x="3" y="3" width="18" height="18" rx="2"/></symbol>
+    <symbol id="symbol-ArrowRight" viewBox="0 0 24 24"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></symbol>
+    <symbol id="symbol-Shuffle" viewBox="0 0 24 24"><path d="m18 14 4 4-4 4"/><path d="m18 2 4 4-4 4"/><path d="M2 18h1.973a4 4 0 0 0 3.3-1.7l5.454-8.6a4 4 0 0 1 3.3-1.7H22"/><path d="M2 6h1.972a4 4 0 0 1 3.6 2.2"/><path d="M22 18h-6.041a4 4 0 0 1-3.3-1.8l-.359-.45"/></symbol>
+    <symbol id="symbol-Settings2" viewBox="0 0 24 24"><path d="M14 17H5"/><path d="M19 7h-9"/><circle cx="17" cy="17" r="3"/><circle cx="7" cy="7" r="3"/></symbol>
+    <symbol id="symbol-ZoomIn" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="11" x2="11" y1="8" y2="14"/><line x1="8" x2="14" y1="11" y2="11"/></symbol>
+    <symbol id="symbol-ZoomOut" viewBox="0 0 24 24"><circle cx="11" cy="11" r="8"/><line x1="21" x2="16.65" y1="21" y2="16.65"/><line x1="8" x2="14" y1="11" y2="11"/></symbol>
+    <symbol id="symbol-SquareDashed" viewBox="0 0 24 24"><path d="M5 3a2 2 0 0 0-2 2"/><path d="M19 3a2 2 0 0 1 2 2"/><path d="M21 19a2 2 0 0 1-2 2"/><path d="M5 21a2 2 0 0 1-2-2"/><path d="M9 3h1"/><path d="M9 21h1"/><path d="M14 3h1"/><path d="M14 21h1"/><path d="M3 9v1"/><path d="M21 9v1"/><path d="M3 14v1"/><path d="M21 14v1"/></symbol>
+    <symbol id="symbol-TextCursorInput" viewBox="0 0 24 24"><path d="M12 20h-1a2 2 0 0 1-2-2 2 2 0 0 1-2 2H6"/><path d="M13 8h7a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-7"/><path d="M5 16H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h1"/><path d="M6 4h1a2 2 0 0 1 2 2 2 2 0 0 1 2-2h1"/><path d="M9 6v12"/></symbol>
+    <symbol id="symbol-History" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></symbol>
+    <symbol id="symbol-CircleDashed" viewBox="0 0 24 24"><path d="M10.1 2.182a10 10 0 0 1 3.8 0"/><path d="M13.9 21.818a10 10 0 0 1-3.8 0"/><path d="M17.609 3.721a10 10 0 0 1 2.69 2.7"/><path d="M2.182 13.9a10 10 0 0 1 0-3.8"/><path d="M20.279 17.609a10 10 0 0 1-2.7 2.69"/><path d="M21.818 10.1a10 10 0 0 1 0 3.8"/><path d="M3.721 6.391a10 10 0 0 1 2.7-2.69"/><path d="M6.391 20.279a10 10 0 0 1-2.69-2.7"/></symbol>
+    <symbol id="symbol-CircleAlert" viewBox="0 0 24 24"><circle cx="12" cy="12" r="10"/><line x1="12" x2="12" y1="8" y2="12"/><line x1="12" x2="12.01" y1="16" y2="16"/></symbol>
+    <symbol id="symbol-Archive" viewBox="0 0 24 24"><rect width="20" height="5" x="2" y="3" rx="1"/><path d="M4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8"/><path d="M10 12h4"/></symbol>
+    <symbol id="symbol-ArrowLeft" viewBox="0 0 24 24"><path d="m12 19-7-7 7-7"/><path d="M19 12H5"/></symbol>
+    <symbol id="symbol-DoorOpen" viewBox="0 0 24 24"><path d="M11 20H2"/><path d="M11 4.562v16.157a1 1 0 0 0 1.242.97L19 20V5.562a2 2 0 0 0-1.515-1.94l-4-1A2 2 0 0 0 11 4.561z"/><path d="M11 4H8a2 2 0 0 0-2 2v14"/><path d="M14 12h.01"/><path d="M22 20h-3"/></symbol>
+    <symbol id="symbol-PanelsTopLeft" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/><path d="M9 21V9"/></symbol>
+    <symbol id="symbol-Save" viewBox="0 0 24 24"><path d="M15.2 3a2 2 0 0 1 1.4.6l3.8 3.8a2 2 0 0 1 .6 1.4V19a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2z"/><path d="M17 21v-7a1 1 0 0 0-1-1H8a1 1 0 0 0-1 1v7"/><path d="M7 3v4a1 1 0 0 0 1 1h7"/></symbol>
+    <symbol id="symbol-PanelLeft" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/></symbol>
+    <symbol id="symbol-AlignLeft" viewBox="0 0 24 24"><path d="M21 5H3"/><path d="M15 12H3"/><path d="M17 19H3"/></symbol>
+    <symbol id="symbol-PanelTop" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M3 9h18"/></symbol>
+    <symbol id="symbol-RotateCcw" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/></symbol>
+    <symbol id="symbol-Palette" viewBox="0 0 24 24"><path d="M12 22a1 1 0 0 1 0-20 10 9 0 0 1 10 9 5 5 0 0 1-5 5h-2.25a1.75 1.75 0 0 0-1.4 2.8l.3.4a1.75 1.75 0 0 1-1.4 2.8z"/><circle cx="13.5" cy="6.5" r=".5" fill="currentColor"/><circle cx="17.5" cy="10.5" r=".5" fill="currentColor"/><circle cx="6.5" cy="12.5" r=".5" fill="currentColor"/><circle cx="8.5" cy="7.5" r=".5" fill="currentColor"/></symbol>
+    <symbol id="symbol-PanelRight" viewBox="0 0 24 24"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M15 3v18"/></symbol>
+    <symbol id="symbol-MapPin" viewBox="0 0 24 24"><path d="M20 10c0 4.993-5.539 10.193-7.399 11.799a1 1 0 0 1-1.202 0C9.539 20.193 4 14.993 4 10a8 8 0 0 1 16 0"/><circle cx="12" cy="10" r="3"/></symbol>
+    <symbol id="symbol-Timer" viewBox="0 0 24 24"><line x1="10" x2="14" y1="2" y2="2"/><line x1="12" x2="15" y1="14" y2="11"/><circle cx="12" cy="14" r="8"/></symbol>
+    <symbol id="symbol-Monitor" viewBox="0 0 24 24"><rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/></symbol>
+    <symbol id="symbol-ChevronUp" viewBox="0 0 24 24"><path d="m18 15-6-6-6 6"/></symbol>
+    <symbol id="symbol-FileSpreadsheet" viewBox="0 0 24 24"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z"/><path d="M14 2v5a1 1 0 0 0 1 1h5"/><path d="M8 13h2"/><path d="M14 13h2"/><path d="M8 17h2"/><path d="M14 17h2"/></symbol>
+<symbol id="symbol-Type" viewBox="0 0 24 24"><path d="M12 4v16"/><path d="M4 7V5a1 1 0 0 1 1-1h14a1 1 0 0 1 1 1v2"/><path d="M9 20h6"/></symbol>
+<symbol id="symbol-SeparatorVertical" viewBox="0 0 24 24"><path d="M12 3v18"/><path d="m16 16 4-4-4-4"/><path d="m8 8-4 4 4 4"/></symbol>
+  </defs>
+</svg>
+<header class="tab-header no-print">
+  <div class="b-id">
+    <div class="b-brand"><svg aria-hidden="true" width="31" height="30" viewBox="0 0 31 30"><path d="M1 4Q1 1 4 1H10Q13 1 13 4V8Q13 11 10 11H4Q1 11 1 8ZM17 4Q17 1 20 1H26Q29 1 29 4V8Q29 11 26 11H20Q17 11 17 8ZM1 19Q1 16 4 16H10Q13 16 13 19V23Q13 26 10 26H4Q1 26 1 23Z"/><path d="M19 18Q19 15 22 15H28Q31 15 31 18V22Q31 25 28 25H22Q19 25 19 22Z" transform="rotate(12 18 22)"/></svg><span>SekiGae</span></div>
+    <div class="b-class-pair">
+      <select id="class-select" onchange="switchClass('class-select')" aria-label="対象クラス"></select>
+      <select hidden id="class-select-students" onchange="switchClass('class-select-students')" aria-label="対象クラス"></select>
+      <button type="button" id="btn-class-tools" aria-label="クラス管理" aria-controls="class-tools" aria-expanded="false"><span>クラス</span>管理</button>
+      <section id="class-tools" class="b-popover" role="region" aria-label="クラス管理" hidden>
+        <div class="b-between"><h2>クラス管理</h2><button type="button" class="b-icon-only b-close" aria-label="クラス管理を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
+        <div class="flex-row class-name-fields">
+            <label for="class-name-input">クラス名</label>
+            <input type="text" id="class-name-input" placeholder="例: 1年A組">
+            <button class="btn btn-outline" onclick="saveClassName()">クラス名を保存</button>
         </div>
-        <div class="seat-grid" id="seat-grid"></div>
-    </div>
-
-    <div class="action-bar no-print">
-        <div class="action-bar-top">
-            <div class="main-status-controls" id="main-status-controls">
-                <select id="class-select" onchange="switchClass('class-select')" aria-label="対象クラス" class="main-class-select"></select>
-                <div class="main-class-summary" aria-live="polite">
-                    <span class="main-class-summary-item"><span class="main-class-summary-label">男子</span><span class="main-class-summary-value" id="counter-boys">—</span><span class="main-class-summary-unit">名</span></span>
-                    <span class="main-class-summary-item"><span class="main-class-summary-label">女子</span><span class="main-class-summary-value" id="counter-girls">—</span><span class="main-class-summary-unit">名</span></span>
-                    <span class="main-class-summary-item"><span class="main-class-summary-label">計</span><span class="main-class-summary-value" id="counter-students">0</span><span class="main-class-summary-unit">名</span></span>
-                    <span class="main-class-summary-item" aria-label="有効座席数" title="有効座席数"><span class="main-class-summary-label">有効</span><span class="main-class-summary-value" id="counter-seats">42</span><span class="main-class-summary-unit">席</span></span>
-                </div>
-                <button type="button" class="btn btn-outline" id="btn-seat-size" onclick="openSeatSizeModal()">座席数 6×7</button>
-                <button type="button" class="btn btn-outline" id="btn-edit-inactive" aria-label="空席設定" aria-pressed="false" aria-controls="seat-grid" onclick="toggleInactiveSeatEdit()">空席設定</button>
-                <button type="button" class="btn btn-outline" id="btn-board-zoom" aria-controls="seat-grid" aria-pressed="false" onclick="toggleBoardZoom()">座席を拡大</button>
-            </div>
+        <div class="flex-row class-actions">
+            <button class="btn btn-outline" onclick="createNewClass()">新規作成</button>
+            <button class="btn btn-outline" onclick="deleteCurrentClass()">クラス削除</button>
         </div>
-
-        <div class="action-bar-bottom" id="main-action-controls">
-            <div class="flex-row seat-action-buttons" style="gap: 10px;">
-                <button class="btn btn-outline seat-action-button" style="padding: 10px 20px; font-size: 1.1em;" onclick="openCheckerboardPatternModal()">市松</button>
-                <button class="btn seat-action-button" style="padding: 10px 20px; font-size: 1.1em;" onclick="prepareShuffle(false)">シャッフル</button>
-                <button class="btn btn-outline seat-action-button" style="padding: 10px 20px; font-size: 1.1em;" onclick="openSortModal()">整列</button>
-                <button class="btn btn-outline seat-action-button" style="padding: 10px 15px;" onclick="resetPlacement()">クリア</button>
-            </div>
-            <div class="shuffle-candidate-controls" role="group" aria-label="最近のシャッフル候補">
-                <button type="button" class="btn btn-outline" id="btn-candidate-older" onclick="navigateShuffleCandidate(1)" disabled>前の候補</button>
-                <output id="shuffle-candidate-status" aria-live="polite" aria-atomic="true">候補なし</output>
-                <button type="button" class="btn btn-outline" id="btn-candidate-newer" onclick="navigateShuffleCandidate(-1)" disabled>次の候補</button>
-            </div>
-            <div class="flex-row preview-action-buttons is-action-group-empty" style="gap: 10px;">
-                <button class="btn btn-outline action-preview-button is-action-hidden" id="btn-show-log" style="padding: 10px 15px;" onclick="showLogModal()">詳細ログ</button>
-                <button class="btn btn-outline action-preview-button is-action-hidden" id="btn-undo-manual-swap" style="padding: 10px 15px;" onclick="undoLastManualSwap()">手動変更を戻す</button>
-                <button class="btn btn-outline action-preview-button is-action-hidden" id="btn-cancel-preview" style="padding: 10px 15px;" onclick="cancelPreview()">キャンセル</button>
-                <button class="btn action-preview-button is-action-hidden" id="btn-commit" style="padding: 10px 25px; font-size: 1.2em;" onclick="commitSeats()">座席を確定</button>
-            </div>
-        </div>
+      </section>
     </div>
-
-    <div id="alert-box" role="alert" aria-atomic="true"></div>
-    <div class="settings-bottom no-print" id="settings-bottom">
-        <div class="settings-status-slot" id="settings-status-slot"></div>
-        <div class="settings-action-slot" id="settings-action-slot"></div>
-        <details class="panel board-tools" id="history-tools" open>
-            <summary>データ・履歴管理</summary>
-            <div class="history-management-block">
-                <label for="history-memo-input" class="history-management-label">配置名（選択中の履歴）</label>
-                <div class="flex-row history-management-row">
-                    <input type="text" id="history-memo-input" maxlength="10" placeholder="配置名（全角10文字まで）" style="flex-grow:1;">
-                    <button class="btn btn-outline" onclick="saveHistoryMemo()">名前を保存</button>
-                </div>
-            </div>
-            <div class="history-management-block">
-            <label for="history-select" class="history-management-label">過去の配置を盤面に復元</label>
-            <div class="flex-row history-management-row">
-                <select id="history-select"></select>
-                <button class="btn btn-danger" style="padding: 8px 10px;" onclick="deleteSelectedHistory()" title="選択した履歴を削除">削除</button>
-            </div>
-            <div class="flex-row history-extra-actions">
-                <button type="button" class="btn btn-outline" style="font-size:0.85em;" onclick="exportHistoryLastTwoDigitsToClipboard()" title="履歴を選んだときはその配置。未選択時は現在の盤面（確定／プレビュー）。教員視点固定（教卓が下）で、座席表形式（1席=1セル）でコピー">外部座席表用・番号コピー</button>
-                <button type="button" class="btn btn-outline" style="font-size:0.85em;" onclick="openExcelImportModal()" title="Excel等からコピーした座席表（TSV）を名簿と照合して、確認後に履歴へ保存します">Excelの座席表を取り込む</button>
-            </div>
-            </div>
-            <p class="local-data-note">通常版の名簿・履歴・設定は、この端末のこのブラウザ内に保存されます。入力した名簿を外部へ送信せず、別の端末・ブラウザにも自動共有されません。定期的にバックアップを保存してください。</p>
+  </div>
+  <nav aria-label="作業画面">
+    <button type="button" class="tab-btn" aria-controls="tab-students" aria-pressed="false" onclick="switchTab('tab-students', event)"><svg aria-hidden="true" focusable="false" class="b-icon" width="20" height="20" viewBox="0 0 24 24"><use href="#symbol-UsersRound"/></svg>名簿</button>
+    <button type="button" class="tab-btn active" aria-controls="tab-main" aria-pressed="true" onclick="switchTab('tab-main', event)"><svg aria-hidden="true" focusable="false" class="b-icon" width="20" height="20" viewBox="0 0 24 24"><use href="#symbol-LayoutGrid"/></svg>座席表</button>
+    <button type="button" id="btn-open-print" aria-controls="print-preview-stage" aria-pressed="false" onclick="togglePrintMode()"><svg aria-hidden="true" focusable="false" class="b-icon" width="20" height="20" viewBox="0 0 24 24"><use href="#symbol-Printer"/></svg>印刷</button>
+  </nav>
+  <div class="b-row b-global">
+    <button type="button" id="btn-open-data" aria-label="データ" aria-expanded="false" aria-controls="data-tools"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Database"/></svg><span>データ</span></button>
+    <a href="./guide/index.html" target="_blank" rel="noopener" aria-label="使い方（初めてのSekiGae）"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-CircleHelp"/></svg><span>使い方</span></a>
+    <button type="button" id="btn-open-other" aria-label="画面の向き" title="画面の向き" aria-expanded="false" aria-controls="orientation-tools"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Monitor"/></svg><span>画面の向き</span></button>
+  </div>
+  <section id="data-tools" class="b-popover" role="region" aria-label="データ管理" hidden>
+    <div class="b-between"><h2>データ管理</h2><button type="button" class="b-icon-only b-close" aria-label="データ管理を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
+    <b class="b-class-name"></b>
+            <p class="local-data-note">名簿や座席表はこのブラウザに保存されます。別の端末へ移すときはバックアップを使ってください。</p>
             <div class="backup-actions">
+                <button type="button" id="redesign-storage-button" class="btn btn-outline" hidden>旧版のバックアップを保存</button>
                 <button class="btn btn-outline" style="font-size:0.85em;" onclick="openExportBackupModal()">バックアップ保存</button>
                 <input type="file" id="import-file" accept=".json,.JSON,application/json" style="position:absolute;width:0;height:0;opacity:0;pointer-events:none;" tabindex="-1" aria-hidden="true">
                 <button type="button" class="btn btn-outline" style="font-size:0.85em;" onclick="triggerBackupImportPicker()">バックアップ読込</button>
@@ -433,109 +460,88 @@
                 <button class="btn btn-danger history-reset-button" onclick="clearAllHistories()">クラス履歴リセット</button>
                 <button class="btn btn-danger history-reset-button history-delete-all-button" onclick="openDeleteAllDataFlow()">全データ削除</button>
             </div>
-        </details>
-        <details class="panel board-tools" id="layout-tools" open>
-            <summary>座席内レイアウト設定</summary>
-            <table class="seat-layout-table" style="width:100%; border-collapse:collapse; font-size:0.85em; margin-bottom:8px;">
-                <thead>
-                    <tr style="background:#f1f5f9;">
-                        <th style="text-align:left; padding:6px 8px; border:1px solid #ddd;">項目</th>
-                        <th style="padding:6px 8px; border:1px solid #ddd; width:56px;">印刷</th>
-                        <th style="padding:6px 8px; border:1px solid #ddd; width:72px;">色</th>
-                        <th style="padding:6px 8px; border:1px solid #ddd; min-width:200px;">フォント</th>
-                    </tr>
-                </thead>
-                <tbody id="seat-layout-tbody"></tbody>
-            </table>
-            <input type="hidden" id="layout-rules" value="">
-
-            <div id="color-palette-group" class="main-color-controls">
-                <h3>色設定</h3>
-                <div class="main-color-token-list" role="group" aria-label="色1から色6">
-                    <button type="button" id="color-swatch-1" class="main-color-token" onclick="openColorPalette(1)" aria-label="色1のパレットを開く" aria-expanded="false">1</button>
-                    <button type="button" id="color-swatch-2" class="main-color-token" onclick="openColorPalette(2)" aria-label="色2のパレットを開く" aria-expanded="false">2</button>
-                    <button type="button" id="color-swatch-3" class="main-color-token" onclick="openColorPalette(3)" aria-label="色3のパレットを開く" aria-expanded="false">3</button>
-                    <button type="button" id="color-swatch-4" class="main-color-token" onclick="openColorPalette(4)" aria-label="色4のパレットを開く" aria-expanded="false">4</button>
-                    <button type="button" id="color-swatch-5" class="main-color-token" onclick="openColorPalette(5)" aria-label="色5のパレットを開く" aria-expanded="false">5</button>
-                    <button type="button" id="color-swatch-6" class="main-color-token" onclick="openColorPalette(6)" aria-label="色6のパレットを開く" aria-expanded="false">6</button>
-                </div>
-            </div>
-            <div id="color-palette-panel" class="main-color-palette" style="display:none;"></div>
-            <div class="color-picker-group color-picker-group-hidden" aria-hidden="true">
-                <label for="color-1" class="color-item">1:<input type="color" id="color-1" value="#1f2937" onchange="updateColors()"></label>
-                <label for="color-2" class="color-item">2:<input type="color" id="color-2" value="#4b5563" onchange="updateColors()"></label>
-                <label for="color-3" class="color-item">3:<input type="color" id="color-3" value="#d7263d" onchange="updateColors()"></label>
-                <label for="color-4" class="color-item">4:<input type="color" id="color-4" value="#386641" onchange="updateColors()"></label>
-                <label for="color-5" class="color-item">5:<input type="color" id="color-5" value="#0f7173" onchange="updateColors()"></label>
-                <label for="color-6" class="color-item">6:<input type="color" id="color-6" value="#f26d85" onchange="updateColors()"></label>
-            </div>
-            <hr style="border:none; border-top:1px dashed #ccc; margin: 15px 0 10px 0;">
-            <div id="gender-border-settings" class="main-gender-settings">
-                <div class="main-gender-title-row">
-                    <div class="main-gender-title">色分け</div>
-                    <button id="btn-gender-border" aria-label="性別で色分け" class="btn btn-outline" type="button" onclick="toggleGenderBorder()" aria-pressed="false">OFF</button>
-                    <span class="main-gender-fill-label">塗り</span>
-                    <button id="btn-gender-fill" aria-label="性別で塗り分け" class="btn btn-outline" type="button" onclick="toggleGenderFill()" aria-pressed="false" disabled>OFF</button>
-                </div>
-                <div class="main-gender-controls">
-                    <label>男<select id="gb-boy-color" class="main-gender-color-select" onchange="saveAndRender()" aria-label="男子の枠線色"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6" selected>6</option></select></label>
-                    <label>女<select id="gb-girl-color" class="main-gender-color-select" onchange="saveAndRender()" aria-label="女子の枠線色"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5" selected>5</option><option value="6">6</option></select></label>
-                    <label class="main-gender-style">線<select id="gb-style" onchange="saveAndRender()" aria-label="色分けの線種"><option value="solid">通常</option><option value="thick">太線</option><option value="double">二重線</option></select></label>
-                </div>
-            </div>
-
-        </details>
+  </section>
+  <section id="orientation-tools" class="b-popover" role="region" aria-label="画面の向き" hidden>
+    <div class="b-between"><h2>画面の向き</h2><button type="button" class="b-icon-only b-close" aria-label="画面の向きを閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
+    <div class="b-row b-equal">
+      <button type="button" class="btn btn-outline" id="btn-ui-layout-toggle" onclick="toggleUiLayoutMode()" aria-pressed="true">画面: 横</button>
+      <button type="button" class="btn btn-outline" id="btn-auto-layout" aria-pressed="true">自動</button>
     </div>
-</div>
+  </section>
+</header>
 
-<div id="tab-students" class="tab-content">
-    <div class="roster-layout">
-        <div class="panel roster-input">
-            <div class="flex-row roster-classbar">
-                <select id="class-select-students" onchange="switchClass('class-select-students')" aria-label="対象クラス"></select>
-                <div class="flex-row class-name-fields">
-                    <label for="class-name-input">クラス名</label>
-                    <input type="text" id="class-name-input" placeholder="例: 1年A組">
-                    <button class="btn btn-outline" onclick="saveClassName()">クラス名を保存</button>
-                </div>
-                <div class="flex-row class-actions">
-                    <button class="btn btn-outline" onclick="createNewClass()">新規作成</button>
-                    <button class="btn btn-outline" onclick="deleteCurrentClass()">クラス削除</button>
-                </div>
-            </div>
-            <div id="roster-alert" role="alert" hidden></div>
-            <h2><label for="import-tsv">Excelから番号・氏名を貼り付ける</label></h2>
-            <p id="roster-columns">番号 ／ 氏名 <span>／ かな ／ 性別（男・女）／ 属性1 ／ 属性2 ／ 備考</span>　3列目以降は任意</p>
-            <div class="roster-paste">
-                <textarea id="import-tsv" class="import-area" aria-describedby="roster-columns" placeholder="見出しを除いてコピーし、ここに貼り付け"></textarea>
-                <button id="btn-roster-import" class="btn" onclick="applyTSVToTable()">編集表に反映</button>
-            </div>
+<main id="tab-students" class="tab-content b-work" data-view="paste">
+  <article class="b-surface">
+    <div class="b-title">
+      <div class="b-caption"><h1 id="roster-title" tabindex="-1">名簿の貼り付け</h1><span id="roster-state" class="b-state" hidden></span></div>
+      <div class="b-row b-toolbar">
+        <button type="button" id="btn-manual" class="b-paste-only"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Plus"/></svg>1行ずつ入力</button>
+        <button type="button" id="btn-paste-back" class="b-paste-only" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ArrowLeft"/></svg>編集表に戻る</button>
+        <button type="button" id="btn-paste-raw" class="b-paste-only" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Pencil"/></svg>元データを編集</button>
+        <button type="button" id="btn-paste-clear" class="b-paste-only" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg>クリア</button>
+        <button type="button" class="b-edit-only" id="btn-paste"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ClipboardPaste"/></svg>貼り付け</button>
+        <button type="button" class="b-edit-only" id="btn-undo-roster" onclick="undoRosterTableEdit()" disabled><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Undo2"/></svg>元に戻す</button>
+        <button type="button" class="b-edit-only" id="btn-add-row"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Plus"/></svg>行を追加</button>
+        <button type="button" class="b-edit-only" id="btn-roster-delete-mode" aria-controls="students-table" aria-pressed="false" onclick="toggleRosterDeleteMode()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Trash2"/></svg>行を削除</button>
+      </div>
+    </div>
+    <div id="roster-alert" role="alert" hidden></div>
+    <div class="b-roster">
+      <div class="b-paste-only b-paste">
+        <div class="b-paste-frame">
+          <div class="b-columns" aria-hidden="true"><span>番号</span><span>氏名</span><span>かな</span><span>性別</span><span>属性1</span><span>属性2</span><span>備考</span></div>
+          <div class="b-paste-input">
+            <label for="import-tsv" class="b-splash">
+              <svg aria-hidden="true" width="174" height="133" viewBox="0 0 174 133" fill="none" stroke-linejoin="round" stroke-linecap="round"><ellipse cx="89" cy="124" rx="63" ry="6" fill="#dae7fb"/><g transform="rotate(-6 70 65)" stroke="#295c9d" stroke-width="2.6"><rect x="28" y="13" width="86" height="110" rx="11" fill="#a3c8fd"/><rect x="36" y="23" width="70" height="91" rx="6" fill="white"/><path d="M50 15Q50 11 54 11H63Q64 4 71 4Q78 4 79 11H88Q92 11 92 15V24Q92 27 89 27H53Q50 27 50 24Z" fill="#e4efff"/><g stroke-width="2.4" stroke="#789dcc"><path d="M49 43H55M65 43H92M49 55H55M65 55H92M49 67H55M65 67H88M49 79H55M65 79H73M49 91H55M65 91H77"/></g></g><g transform="rotate(7 117 87)" stroke-width="2.5" stroke="#1f736f"><rect x="80" y="56" width="74" height="59" rx="7" fill="#fff"/><path d="M81 69H153V62Q153 57 148 57H87Q81 57 81 62Z" fill="#9fe1ce" stroke="none"/><path d="M81 70H153M81 85H153M81 100H153M99 57V114" stroke-width="2"/><path d="M108 78H139M108 93H129M108 107H136" stroke="#8ebcb6" stroke-width="3"/></g><g stroke="#3175ce" stroke-width="3.2"><path d="M124 26H132Q146 26 146 40V43M138 36L146 44L154 36"/></g></svg>
+              <strong>Excelから貼り付け</strong>
+              <span>番号・氏名　／　見出しなし</span>
+              <span class="b-keys"><kbd>⌘ + V</kbd>または<kbd>Ctrl + V</kbd></span>
+            </label>
+            <textarea id="import-tsv" aria-label="Excelから番号・氏名を貼り付ける" aria-describedby="roster-columns" spellcheck="false" autocapitalize="off" wrap="off"></textarea>
+            <div id="paste-preview" aria-describedby="import-hint" role="region" tabindex="0" aria-label="貼り付けたデータ" hidden></div>
+          </div>
         </div>
-        <div class="panel roster-next">
-            <output id="roster-status" aria-live="polite"></output>
-            <button id="btn-roster-apply" class="btn" onclick="switchTab('tab-main', event, { focusBoard: true })">名簿を反映して座席表へ</button>
-            <p>「座席表・設定」タブへの切り替えでも、確認後に保存します。</p>
-        </div>
-        <div class="panel roster-editor">
-            <div class="flex-row roster-editor-heading">
-                <h2>名簿の編集表</h2>
-                <div class="roster-table-actions">
-                    <button type="button" id="btn-undo-roster" class="btn btn-outline roster-undo-button" onclick="undoRosterTableEdit()" disabled>元に戻す</button>
-                    <button type="button" class="btn btn-outline" onclick="addRowToTable()">行を追加</button>
-                </div>
-            </div>
+      </div>
+      <div class="b-paste-only b-import-check" id="import-check" hidden>
+        <strong id="import-hint" role="status"></strong>
+        <label hidden><input type="checkbox" id="omit-heading">見出しを除く</label>
+        <label hidden><input type="checkbox" id="move-gender">性別列へ移す</label>
+      </div>
+      <div class="b-edit-only b-edit">
             <div class="roster-scroll">
                     <table class="data-table" id="students-table">
                         <thead>
-                            <tr><th>番号</th><th>氏名</th><th>かな</th><th>性別</th><th>属性1</th><th>属性2</th><th>備考</th><th class="col-actions" scope="col"><button type="button" id="btn-roster-delete-mode" class="roster-delete-mode-button" onclick="toggleRosterDeleteMode()" aria-pressed="false" aria-label="行削除を有効にする" title="行削除を有効にする"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/><line x1="10" y1="11" x2="10" y2="17"/><line x1="14" y1="11" x2="14" y2="17"/></svg><span class="sr-only">行削除を有効にする</span></button></th></tr>
+                            <tr><th scope="col">番号</th><th scope="col">氏名</th><th scope="col" class="col-actions">削除</th><th scope="col">かな</th><th scope="col">性別</th><th scope="col">属性1</th><th scope="col">属性2</th><th scope="col">備考</th></tr>
                         </thead>
                         <tbody></tbody>
                     </table>
             </div>
+      </div>
+      <div class="b-list-bottom"><svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-List"/></svg><span id="roster-range"></span></div>
+    </div>
+  </article>
+  <aside class="b-tools">
+    <div class="b-summary">
+      <div><span><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-UsersRound"/></svg><span id="roster-total-label">名簿</span></span><strong id="roster-count">0</strong><small id="roster-unit">名</small></div>
+      <div><span><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-LayoutGrid"/></svg>有効座席</span><strong id="roster-seats">42</strong><small>席</small></div>
+      <div class="b-subcounts"><span id="roster-balance"></span></div>
+    </div>
+    <div class="b-scroller">
+      <div class="b-paste-only b-choices">
+        <h2>Excelの列順</h2>
+        <div id="roster-columns">
+          <div><span>必須</span><b>番号　氏名</b></div>
+          <div><span>任意</span>かな　性別　属性1<br>属性2　備考</div>
         </div>
+        <hr>
+        <button type="button" class="b-choice" onclick="triggerBackupImportPicker()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-FolderOpen"/></svg>バックアップ読込<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+        <button type="button" class="b-choice" id="btn-roster-rules"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ListFilter"/></svg>配置条件<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+      </div>
+      <div class="b-edit-only b-choices">
+        <h2>配置条件</h2>
         <div class="roster-options">
             <details id="rule-details" class="panel">
-                <summary>詳細条件・全体ルール<span id="rules-active"></span></summary>
+                <summary><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-SlidersHorizontal"/></svg>全体ルール<span id="rules-active"></span></summary>
                 <h2><label for="overall-rules">全体ルール設定（必須ルール）</label></h2>
                 <textarea id="overall-rules" aria-describedby="ng-rule-status" style="height: 90px; width:100%;" placeholder="1行に1件。例：NG(01,02)"></textarea>
                 <div id="ng-rule-status" role="status" style="font-size:0.9em; overflow-wrap:anywhere;" hidden></div>
@@ -548,11 +554,11 @@
                     ・<code>NG(01,02)</code>（前後・左右・斜めの隣接を禁止。1行に1組）<br>
                     ・<code>NG(1*,2*)</code>（1で始まる番号と2で始まる番号を離す）<br>
                     ※備考欄（@指定）・全体ルール・市松はすべて必須ルールです。競合時は配置できません。<br>
-                    ※机ペア相手（a-b / c-d / e-f）の重複回避は、配置調整時の優先ルールで扱います。
+                    ※机ペア相手（<span id="desk-pair-label">a-b / c-d / e-f</span>）の重複回避は、配置調整時の優先ルールで扱います。
                 </div>
             </details>
             <details id="score-details" class="panel">
-                <summary>優先ルール・ポイント設定</summary>
+                <summary><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ListOrdered"/></svg>優先ルール・ポイント</summary>
                 <h2 style="margin-bottom: 6px;">優先ルールのポイント設定</h2>
                 <p style="font-size: 0.8em; color: #555; margin: 0 0 8px 0; line-height: 1.45;">配置調整で使うポイントの基準値と、履歴が1段古くなるごとの減算幅です。最終配置は、まず一人にポイントが集中しないこと、次に分布、最後に総合ポイントの順で比較します。数値を変えると自動で保存されます。</p>
                 <table class="soft-score-table">
@@ -561,12 +567,12 @@
                     </thead>
                     <tbody>
                         <tr>
-                            <td>前列（最前2段）</td>
+                            <td id="front-band-label">前列（最前2段）</td>
                             <td><input type="text" id="soft-front-base" class="soft-score-input" inputmode="numeric" autocomplete="off" value="1000"></td>
                             <td><input type="text" id="soft-front-step" class="soft-score-input" inputmode="numeric" autocomplete="off" value="50"></td>
                         </tr>
                         <tr>
-                            <td>後列（最後2段）</td>
+                            <td id="back-band-label">後列（最後2段）</td>
                             <td><input type="text" id="soft-back-base" class="soft-score-input" inputmode="numeric" autocomplete="off" value="1000"></td>
                             <td><input type="text" id="soft-back-step" class="soft-score-input" inputmode="numeric" autocomplete="off" value="50"></td>
                         </tr>
@@ -598,16 +604,21 @@
                 <p style="font-size: 0.75em; color: #777; margin: 8px 0 0 0;">前列・後列・過去ペア・窓側・廊下側・過去座席で、それぞれ別の基準と減算幅を指定できます（盤面にない属性の行は無効になります）。</p>
             </details>
             <details class="panel fairness-panel-compact">
-                <summary>座席ローテーション公平化</summary>
+                <summary><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-RefreshCw"/></svg>ローテーション</summary>
 
                 <div style="font-size: 0.8em; color: #555; margin-bottom: 10px; line-height: 1.4;">
                     直近の履歴のうち、何「段階」まで前列・後列・窓側・廊下側・過去ペアの重複をポイントに含めるかを選びます。<b>0</b>はその項目をオフです（最大<b>5</b>）。<b>過去座席</b>のみ <b>8〜15</b> で参照段数を選びます（最大<b>15</b>）。<br>
                     ※座席・行・列の指定がある生徒は、前列・後列の重複をポイントに含めません。<b>座席指定</b>がある生徒は、過去座席の重複も参考表示のみです。過去ペアは常にポイント対象です。<br>
                     （※必須ルールは常に優先されます。競合すると配置できません）
                 </div>
+                <label class="b-edge-balance">
+                    <input id="redesign-edge-balance" type="checkbox" aria-describedby="redesign-edge-help" checked>
+                    <span>最前列・最後列の偏りを抑える</span>
+                </label>
+                <p id="redesign-edge-help" class="b-edge-help">確定履歴から一番前・一番後ろの回数を別々に見ます。必須条件を守り、従来の評価を落とさない範囲で調整します。</p>
                 <div class="fairness-pair-grid">
                     <div class="fairness-row">
-                        <span class="fairness-label">前・後ろ：2行ずつ</span>
+                        <span class="fairness-label" id="fb-band-label">前・後ろ：2行ずつ</span>
                         <div class="fairness-btn-group" id="fair-btns-fb" role="group">
                             <button type="button" class="fairness-btn" data-value="0" onclick="setFairnessFromButton('fb', 0)">0</button>
                             <button type="button" class="fairness-btn" data-value="1" onclick="setFairnessFromButton('fb', 1)">1</button>
@@ -682,7 +693,7 @@
                 </div>
             </details>
             <details class="cheat-sheet panel">
-                <summary>備考欄の記入例・固定席</summary>
+                <summary><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-BookOpenText"/></svg>備考・固定席の記入例</summary>
                 <div style="font-size:0.85em; margin-bottom:8px; color:#c0392b;"><b>※備考欄では <code>@(...)</code>（座席指定）と <code>NG(...)</code>（個別の隣接禁止）を使用できます。</b></div>
                 <b>座席指定</b>: <code>@(a1,b5)</code> (a1席かb5席に配置)<br>
                 <b>列指定</b>: <code>@(a,c,e)</code> (a/c/e列のどこかに配置)<br>
@@ -694,23 +705,278 @@
                 </div>
             </details>
             <details class="technical-note">
-                <summary>配置調整のしくみ（技術情報）</summary>
-                <p>シャッフルは、履歴を見て偏りを抑える配置提案です。NGの相手を隣り合わせにしません。そのうえで、前列・後列・過去ペア・窓側／廊下側・過去座席のポイントを生徒ごとに集計します。最終配置は、最大個人ポイント→個人ポイントの分布→総合ポイントの順で比較します。初期候補を複数作成して調整を重ね、総合ポイントが0なら早期終了します。</p>
+                <summary><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Settings2"/></svg>配置調整のしくみ</summary>
+                <p>シャッフルは、履歴を見て偏りを抑える配置提案です。NGの相手を隣り合わせにしません。そのうえで、前列・後列・過去ペア・窓側／廊下側・過去座席のポイントを生徒ごとに集計します。最終配置は、最大個人ポイント→個人ポイントの分布→総合ポイントの順で比較します。優先ルールの採点がすべてオフなら、履歴があっても配置全体の抽選から試します。条件を満たせなければ通常の探索に切り替えます。「最前列・最後列の偏りを抑える」は任意です。オンのときだけ、確定履歴を使い、最後に少数の交換候補を比べます。</p>
             </details>
         </div>
+      </div>
     </div>
-</div>
+    <div class="b-foot">
+      <output id="roster-status" class="sr-only" aria-live="polite"></output>
+      <span class="b-storage-hint"><svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-LockKeyhole"/></svg><span>このブラウザに通常版と別保存</span></span>
+      <button type="button" id="btn-roster-import" class="btn b-primary" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="22" height="22" viewBox="0 0 24 24"><use href="#symbol-Table2"/></svg>編集表に反映<svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ArrowRight"/></svg></button>
+      <button type="button" id="btn-continue-draft" class="btn b-primary" hidden></button>
+      <button type="button" id="btn-roster-apply" class="btn b-primary b-edit-only" onclick="switchTab('tab-main', event, { focusBoard: true })"><svg aria-hidden="true" focusable="false" class="b-icon" width="21" height="21" viewBox="0 0 24 24"><use href="#symbol-LayoutGrid"/></svg>名簿を反映して座席表へ</button>
+    </div>
+  </aside>
+</main>
 
-<script src="app.js?v=20261215-rules-flow"></script>
+<main id="tab-main" class="tab-content active b-work" data-board="setup">
+  <article class="b-surface">
+    <div class="b-title">
+      <div class="b-caption"><h1 id="board-title" tabindex="-1">座席表</h1><span class="b-state" id="seat-state">未配置</span></div>
+      <div class="b-row b-toolbar">
+        <button type="button" class="btn btn-outline" id="btn-board-zoom" aria-controls="seat-grid" aria-pressed="false" onclick="toggleBoardZoom()">拡大</button>
+        <button type="button" id="btn-end-inactive" aria-label="使わない席の設定を終了" onclick="toggleInactiveSeatEdit()" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Check"/></svg>設定を終了</button>
+      </div>
+    </div>
+    <div id="board-status" class="sr-only" role="status"></div>
+    <div id="alert-box" role="alert" aria-atomic="true"></div>
+    <div id="preview-points-legend" class="preview-points-legend no-print" hidden>金枠の席は、今回の配置調整で優先ルールのポイントが残っている生徒です。</div>
+
+    <div class="classroom-wrapper" id="classroom">
+        <div class="desk-row">
+            <div class="desk-row-inner" id="desk-row-inner">
+                <button type="button" class="btn btn-outline edge-attr-btn" id="edge-btn-min" onclick="cycleEdgeAttr('min')" title="教卓から見て左端列の属性">廊下</button>
+                <button type="button" class="desk-teacher" id="desk-class-title" aria-haspopup="dialog" aria-controls="desk-name-dialog" disabled>
+                    <span id="b-desk-label">教卓</span>
+                    <svg id="desk-name-pencil" aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24" hidden><use href="#symbol-Pencil"/></svg>
+                </button>
+                <button type="button" class="btn btn-outline edge-attr-btn" id="edge-btn-max" onclick="cycleEdgeAttr('max')" title="教卓から見て右端列の属性">窓</button>
+            </div>
+        </div>
+        <div class="seat-grid" id="seat-grid"></div>
+    </div>
+  </article>
+  <aside class="b-tools">
+    <div class="b-placement">
+      <div class="b-summary">
+        <div><span><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-UsersRound"/></svg><span id="board-total-label">名簿</span></span><strong id="board-count">0</strong><small id="board-unit">名</small></div>
+        <div><span><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-LayoutGrid"/></svg>有効座席</span><strong id="counter-seats">42</strong><small>席</small></div>
+        <div class="b-subcounts"><span id="seat-balance"></span><span class="b-gender-counts">男子 <b id="counter-boys">—</b>名　女子 <b id="counter-girls">—</b>名</span><span class="sr-only">名簿 <b id="counter-students">0</b>名</span></div>
+      </div>
+      <div id="arrange-methods" role="group" aria-label="座席の並べ方">
+        <button type="button" id="btn-shuffle" class="b-primary" onclick="prepareShuffle(false)"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Shuffle"/></svg><span>シャッフル</span></button>
+        <button type="button" id="btn-checkerboard" aria-haspopup="dialog" onclick="openCheckerboardPatternModal()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><rect x="3" y="3" width="18" height="18" rx="3"/><path d="M3 12h18M12 3v18"/><path fill="currentColor" stroke="none" d="M3 6q0-3 3-3h6v9H3zm9 6h9v6q0 3-3 3h-6z"/></svg>市松</button>
+        <button type="button" id="btn-number-order" aria-haspopup="dialog" onclick="openSortModal()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ListOrdered"/></svg>番号順</button>
+      </div>
+      <div id="compare-methods" role="group" aria-label="配置を見比べる">
+        <button type="button" id="btn-open-candidates" aria-haspopup="dialog" aria-controls="candidate-dialog"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-List"/></svg>最近の候補<span id="candidate-count">0</span></button>
+        <button type="button" id="btn-open-history" aria-haspopup="dialog" aria-controls="seat-history-dialog"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-History"/></svg>確定履歴<span id="history-count">0</span></button>
+      </div>
+    </div>
+    <div id="settings-bottom" class="b-scroller">
+      <div id="settings-action-slot">
+      <div id="main-action-controls" class="b-choices">
+        <div id="candidate-panel" class="b-choices" hidden>
+          <div class="b-pager" role="group" aria-label="表示中の案">
+            <button type="button" id="btn-candidate-older" aria-label="古い候補へ" disabled><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ChevronLeft"/></svg></button>
+            <div aria-live="polite" aria-atomic="true"><h2 id="candidate-heading"></h2><span id="candidate-ordinal"></span></div>
+            <button type="button" id="btn-candidate-newer" aria-label="新しい候補へ" disabled><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+          </div>
+          <div class="b-decision preview-action-buttons">
+            <button type="button" id="btn-cancel-preview" aria-label="案を取り消す（未確定の変更を破棄して元の配置に戻す）" class="b-quiet action-preview-button is-action-hidden" onclick="cancelPreview()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg>案を取り消す</button>
+            <button type="button" id="btn-commit" class="btn b-primary action-preview-button is-action-hidden" onclick="commitSeats()"><svg aria-hidden="true" focusable="false" class="b-icon" width="22" height="22" viewBox="0 0 24 24"><use href="#symbol-Check"/></svg>この案で確定</button>
+          </div>
+          <div class="b-row b-equal">
+            <button type="button" class="action-preview-button is-action-hidden" id="btn-show-log" onclick="showLogModal()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-FileText"/></svg>詳細ログ</button>
+            <button type="button" class="action-preview-button is-action-hidden" id="btn-undo-manual-swap" onclick="undoLastManualSwap()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Undo2"/></svg>1手戻す</button>
+          </div>
+          <button type="button" class="b-choice" id="btn-trial-print" aria-label="候補の印刷プレビュー" onclick="togglePrintMode()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Printer"/></svg>印刷プレビュー<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+        </div>
+        <div class="b-board-settings">
+          <div class="b-settings-row" role="group" aria-label="座席表の見え方">
+            <button type="button" class="btn btn-outline" id="btn-main-view-toggle" onclick="toggleView()">教員視点</button>
+            <button type="button" id="btn-settings-layout" aria-controls="layout-tools" aria-expanded="false"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-TextCursorInput"/></svg>表示・書式</button>
+          </div>
+          <button type="button" id="btn-show-setup" aria-expanded="false" aria-controls="main-status-controls"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-Settings2"/></svg>座席の設定<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+          <div id="settings-status-slot">
+            <div id="main-status-controls" role="group" aria-labelledby="btn-show-setup">
+              <div class="b-sizing">
+                <button type="button" class="btn btn-outline" id="btn-seat-size" aria-haspopup="dialog" aria-controls="seat-size-dialog" onclick="openSeatSizeModal()">座席数 6×7</button>
+                <button type="button" id="btn-seat-gaps" aria-haspopup="dialog" aria-controls="seat-gap-dialog"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-SeparatorVertical"/></svg><span>座席の間隔</span><svg aria-hidden="true" focusable="false" class="b-icon" width="15" height="15" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+              </div>
+              <button type="button" class="b-choice" id="btn-edit-inactive" aria-pressed="false" aria-controls="seat-grid" onclick="toggleInactiveSeatEdit()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-SquareDashed"/></svg><span>使わない席</span><small id="inactive-count"></small></button>
+              <button type="button" class="b-choice" id="btn-board-rules"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-ListFilter"/></svg>配置条件<svg aria-hidden="true" focusable="false" class="b-icon" width="16" height="16" viewBox="0 0 24 24"><use href="#symbol-ChevronRight"/></svg></button>
+              <button type="button" class="b-choice" onclick="resetPlacement()"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-RotateCcw"/></svg>配置をクリア</button>
+            </div>
+          </div>
+        </div>
+      </div></div>
+      <section id="history-tools" class="b-choices" hidden>
+        <div class="b-between"><h2>履歴・Excel</h2><button type="button" class="b-icon-only b-close" aria-label="履歴・Excelを閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
+            <div class="history-management-block">
+            <label for="history-select" class="history-management-label">過去の配置を盤面に復元</label>
+            <div class="flex-row history-management-row">
+                <select id="history-select"></select>
+                <button class="btn btn-danger" style="padding: 8px 10px;" onclick="deleteSelectedHistory()" title="選択した履歴を削除">削除</button>
+            </div>
+        </div>
+            <div class="history-management-block">
+                <label for="history-memo-input" class="history-management-label">配置名（選択中の履歴）</label>
+                <div class="flex-row history-management-row">
+                    <input type="text" id="history-memo-input" maxlength="10" placeholder="配置名（全角10文字まで）" style="flex-grow:1;">
+                    <button class="btn btn-outline" onclick="saveHistoryMemo()">名前を保存</button>
+                </div>
+            </div>
+        <div id="copy-source"></div>
+            <div class="flex-row history-extra-actions">
+                <button type="button" class="btn btn-outline" style="font-size:0.85em;" onclick="exportHistoryLastTwoDigitsToClipboard()" title="履歴を選んだときはその配置。未選択時は現在の盤面（確定／プレビュー）。教員視点固定（教卓が下）で、座席表形式（1席=1セル）でコピー">外部座席表用・番号コピー</button>
+                <button type="button" class="btn btn-outline" style="font-size:0.85em;" onclick="openExcelImportModal()" title="Excel等からコピーした座席表（TSV）を名簿と照合して、確認後に履歴へ保存します">Excelの座席表を取り込む</button>
+            </div>
+      </section>
+      <section id="layout-tools" class="b-choices" hidden>
+        <div class="b-between"><h2>表示・書式</h2><button type="button" class="b-icon-only b-close" aria-label="表示・書式を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="18" height="18" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button></div>
+            <div id="color-palette-group" class="main-color-controls">
+                <h3>色設定</h3>
+                <div class="main-color-token-list" role="group" aria-label="色1から色6">
+                    <button type="button" id="color-swatch-1" class="main-color-token" onclick="openColorPalette(1)" aria-label="色1のパレットを開く" aria-expanded="false">1</button>
+                    <button type="button" id="color-swatch-2" class="main-color-token" onclick="openColorPalette(2)" aria-label="色2のパレットを開く" aria-expanded="false">2</button>
+                    <button type="button" id="color-swatch-3" class="main-color-token" onclick="openColorPalette(3)" aria-label="色3のパレットを開く" aria-expanded="false">3</button>
+                    <button type="button" id="color-swatch-4" class="main-color-token" onclick="openColorPalette(4)" aria-label="色4のパレットを開く" aria-expanded="false">4</button>
+                    <button type="button" id="color-swatch-5" class="main-color-token" onclick="openColorPalette(5)" aria-label="色5のパレットを開く" aria-expanded="false">5</button>
+                    <button type="button" id="color-swatch-6" class="main-color-token" onclick="openColorPalette(6)" aria-label="色6のパレットを開く" aria-expanded="false">6</button>
+                </div>
+            </div>
+            <div id="color-palette-panel" class="main-color-palette" style="display:none;"></div>
+            <div class="color-picker-group color-picker-group-hidden" aria-hidden="true">
+                <label for="color-1" class="color-item">1:<input type="color" id="color-1" value="#1f2937" onchange="updateColors()"></label>
+                <label for="color-2" class="color-item">2:<input type="color" id="color-2" value="#4b5563" onchange="updateColors()"></label>
+                <label for="color-3" class="color-item">3:<input type="color" id="color-3" value="#d7263d" onchange="updateColors()"></label>
+                <label for="color-4" class="color-item">4:<input type="color" id="color-4" value="#386641" onchange="updateColors()"></label>
+                <label for="color-5" class="color-item">5:<input type="color" id="color-5" value="#0f7173" onchange="updateColors()"></label>
+                <label for="color-6" class="color-item">6:<input type="color" id="color-6" value="#f26d85" onchange="updateColors()"></label>
+            </div>
+            <table class="seat-layout-table" style="width:100%; border-collapse:collapse; font-size:0.85em; margin-bottom:8px;">
+                <thead>
+                    <tr style="background:#f1f5f9;">
+                        <th style="text-align:left; padding:6px 8px; border:1px solid #ddd;">項目</th>
+                        <th style="padding:6px 8px; border:1px solid #ddd; width:56px;">印刷</th>
+                        <th style="padding:6px 8px; border:1px solid #ddd; width:72px;">色</th>
+                        <th style="padding:6px 8px; border:1px solid #ddd; min-width:200px;">フォント</th>
+                    </tr>
+                </thead>
+                <tbody id="seat-layout-tbody"></tbody>
+            </table>
+            <input type="hidden" id="layout-rules" value="">
+            <div id="gender-border-settings" class="main-gender-settings">
+                <div class="main-gender-title-row">
+                    <div class="main-gender-title">性別で色分け</div>
+                    <button id="btn-gender-border" aria-label="性別で色分け" class="btn btn-outline" type="button" onclick="toggleGenderBorder()" aria-pressed="false">OFF</button>
+                    <span class="main-gender-fill-label">塗り</span>
+                    <button id="btn-gender-fill" aria-label="性別で塗り分け" class="btn btn-outline" type="button" onclick="toggleGenderFill()" aria-pressed="false" disabled>OFF</button>
+                </div>
+                <div class="main-gender-controls">
+                    <label>男<select id="gb-boy-color" class="main-gender-color-select" onchange="saveAndRender()" aria-label="男子の枠線色"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5">5</option><option value="6" selected>6</option></select></label>
+                    <label>女<select id="gb-girl-color" class="main-gender-color-select" onchange="saveAndRender()" aria-label="女子の枠線色"><option value="1">1</option><option value="2">2</option><option value="3">3</option><option value="4">4</option><option value="5" selected>5</option><option value="6">6</option></select></label>
+                    <label class="main-gender-style">線<select id="gb-style" onchange="saveAndRender()" aria-label="色分けの線種"><option value="solid">通常</option><option value="thick">太線</option><option value="double">二重線</option></select></label>
+                </div>
+            </div>
+        <small>色・書体は画面と印刷で共通</small>
+      </section>
+    </div>
+    <div class="b-foot" id="board-foot">
+      <button type="button" id="btn-board-print" class="btn b-primary" onclick="togglePrintMode()" hidden><svg aria-hidden="true" focusable="false" class="b-icon" width="22" height="22" viewBox="0 0 24 24"><use href="#symbol-Printer"/></svg>印刷プレビュー</button>
+      <button type="button" id="btn-repair" class="btn b-primary" hidden></button>
+    </div>
+  </aside>
+</main>
+
+<dialog id="candidate-dialog" class="app-dialog no-print" aria-labelledby="candidate-title">
+  <div class="b-between">
+    <h2 id="candidate-title">最近の候補</h2>
+    <button type="button" class="b-close" aria-label="最近の候補を閉じる" autofocus><svg aria-hidden="true" focusable="false" class="b-icon" width="20" height="20" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button>
+  </div>
+  <div id="candidate-list"></div>
+</dialog>
+<dialog id="seat-gap-dialog" class="app-dialog no-print" aria-labelledby="seat-gap-heading" aria-describedby="seat-gap-view">
+  <div class="sg-head">
+    <div><h2 id="seat-gap-heading">座席の間隔</h2><small id="seat-gap-view" class="sg-view-caption"></small></div>
+    <button type="button" class="sg-close" aria-label="座席の間隔を閉じる"><svg aria-hidden="true" focusable="false" class="b-icon" width="20" height="20" viewBox="0 0 24 24"><use href="#symbol-X"/></svg></button>
+  </div>
+</dialog>
+<dialog id="desk-name-dialog" class="app-dialog no-print" aria-labelledby="desk-name-heading">
+    <div>
+        <label for="desk-name-input" id="desk-name-heading">配置名</label>
+        <input id="desk-name-input" type="text" maxlength="10" autocomplete="off" placeholder="例：2学期の席替え" aria-describedby="desk-name-hint" enterkeyhint="done">
+        <p id="desk-name-hint"></p>
+        <p id="desk-name-error" role="alert" hidden></p>
+        <div class="app-dialog-actions">
+            <button type="button" class="btn btn-outline" id="desk-name-cancel">キャンセル</button>
+            <button type="button" class="btn" id="desk-name-save">保存</button>
+        </div>
+    </div>
+</dialog>
 <dialog id="app-dialog" class="app-dialog" aria-labelledby="app-dialog-title" aria-describedby="app-dialog-message">
     <h2 id="app-dialog-title">確認</h2><p id="app-dialog-message"></p>
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" id="app-dialog-cancel">キャンセル</button><button type="button" class="btn" id="app-dialog-ok">OK</button></div>
 </dialog>
 <dialog id="seat-size-dialog" class="app-dialog" aria-labelledby="seat-size-title">
-    <h2 id="seat-size-title">座席数設定</h2>
+    <h2 id="seat-size-title">座席数の設定</h2>
     <div class="seat-size-fields"><label>横<select id="seat-size-cols" onchange="updateSeatSizeSummary()" aria-label="横の列数"></select>列</label><label>縦<select id="seat-size-rows" onchange="updateSeatSizeSummary()" aria-label="縦の行数"></select>行</label></div>
     <p id="seat-size-summary" aria-live="polite"></p><p id="seat-size-error" role="alert" hidden></p>
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" onclick="closeSeatSizeModal()">キャンセル</button><button type="button" class="btn" id="seat-size-apply" onclick="applySeatResize()">変更する</button></div>
 </dialog>
+<script src="redesign-roster.js?v=20261218-roster4"></script>
+<script src="app.js?v=20261222-promotion1" data-grid="redesign"></script>
+<script>const redesignStartup = window.onload; window.onload = null;</script>
+<script src="redesign-excel.js?v=20261215-b1"></script>
+<script src="redesign-storage.js?v=20261222-promotion1"></script>
+<script src="redesign.js?v=20261221-deskname1"></script>
+<script src="redesign-print.js?v=20261221-gapview1"></script>
+<script src="redesign-print-contrast.js?v=20261218-paper1"></script>
+<script src="redesign-paper.js?v=20261218-desk2"></script>
+<script src="redesign-shuffle-score.js?v=20261216-grid1"></script>
+<script src="redesign-shuffle-sampling.js?v=20261221-draw"></script>
+<script src="redesign-edge-rows.js?v=20261221-edgebalance1"></script>
+<script src="redesign-shuffle.js?v=20261222-edgebalance-default1"></script>
+<script src="redesign-order-preview.js?v=20261217-order3"></script>
+<script src="redesign-arrangement-dialogs.js?v=20261217-first-use1"></script>
+<script src="redesign-history.js?v=20261221-deskname1"></script>
 </body>
 </html>
+<!-- SVG symbol notices:
+ISC License
+
+Copyright (c) 2026 Lucide Icons and Contributors
+
+Permission to use, copy, modify, and/or distribute this software for any
+purpose with or without fee is hereby granted, provided that the above
+copyright notice and this permission notice appear in all copies.
+
+THE SOFTWARE IS PROVIDED "AS IS" AND THE AUTHOR DISCLAIMS ALL WARRANTIES
+WITH REGARD TO THIS SOFTWARE INCLUDING ALL IMPLIED WARRANTIES OF
+MERCHANTABILITY AND FITNESS. IN NO EVENT SHALL THE AUTHOR BE LIABLE FOR
+ANY SPECIAL, DIRECT, INDIRECT, OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT OF
+OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+
+The following Lucide icons are derived from the Feather project:
+
+airplay, alert-circle, alert-octagon, alert-triangle, aperture, arrow-down-circle, arrow-down-left, arrow-down-right, arrow-down, arrow-left-circle, arrow-left, arrow-right-circle, arrow-right, arrow-up-circle, arrow-up-left, arrow-up-right, arrow-up, at-sign, calendar, cast, check, chevron-down, chevron-left, chevron-right, chevron-up, chevrons-down, chevrons-left, chevrons-right, chevrons-up, circle, clipboard, clock, code, columns, command, compass, corner-down-left, corner-down-right, corner-left-down, corner-left-up, corner-right-down, corner-right-up, corner-up-left, corner-up-right, crosshair, database, divide-circle, divide-square, dollar-sign, download, external-link, feather, frown, hash, headphones, help-circle, info, italic, key, layout, life-buoy, link-2, link, loader, lock, log-in, log-out, maximize, meh, minimize, minimize-2, minus-circle, minus-square, minus, monitor, moon, more-horizontal, more-vertical, move, music, navigation-2, navigation, octagon, pause-circle, percent, plus-circle, plus-square, plus, power, radio, rss, search, server, share, shopping-bag, sidebar, smartphone, smile, square, table-2, tablet, target, terminal, trash-2, trash, triangle, tv, type, upload, x-circle, x-octagon, x-square, x, zoom-in, zoom-out
+
+The MIT License (MIT) (for the icons listed above)
+
+Copyright (c) 2013-present Cole Bemis
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+-->

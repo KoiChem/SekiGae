@@ -17,7 +17,7 @@ async function check(browser, width, height) {
         const file = path.join(__dirname, '..', url.pathname.slice(1));
         return fs.existsSync(file) ? route.fulfill({ path:file }) : route.abort();
     });
-    await page.goto('https://seat.test/redesign.html');
+    await page.goto('https://seat.test/index.html');
     const activate = selector => phone ? page.tap(selector) : page.click(selector);
     await page.fill('#import-tsv', Array.from({length:40}, (_,i) =>
         'P' + String(i+1).padStart(2,'0') + '\t生徒' + String(i+1).padStart(2,'0') + '\t\t' + (i % 2 ? '女' : '男')).join('\n'));

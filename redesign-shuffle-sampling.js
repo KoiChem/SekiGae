@@ -1,4 +1,4 @@
-/* 履歴による採点がないときに使う抽選と、必須条件の探索。redesign.html 専用。 */
+/* 履歴による採点がないときに使う抽選と、必須条件の探索。index.html 専用。 */
 const REDESIGN_INITIAL_SAMPLE_LIMIT = 128;
 
 // Near-seat points are derived from softSeatBase and cannot be active alone.

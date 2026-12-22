@@ -17,7 +17,7 @@ async function check(browser, width, height) {
     const el = s => p.locator(s);
     const press = s => mobile ? el(s).tap() : el(s).click();
     const snap = label => process.env.SHOTS && p.screenshot({path:path.join(process.env.SHOTS,label+'-'+width+'.png')});
-    await p.goto('https://seat.test/redesign.html');
+    await p.goto('https://seat.test/index.html');
     const classBtn = '#btn-class-tools';
     assert.equal(await el(classBtn).count(),1,'one class control shared across tabs');
     for (const tab of ['tab-students','tab-main']) {
@@ -93,7 +93,7 @@ async function check(browser, width, height) {
     await p.keyboard.press('Escape');
     assert.ok((await el('#seat-grid .seat').first().boundingBox()).width>=24);
     if (width === 390) {
-        await p.goto('https://seat.test/redesign.html?sample=1');
+        await p.goto('https://seat.test/index.html?sample=1');
         await p.getByRole('button', {name:'サンプルを使い始める'}).tap();
         await el('.b-id select:visible').selectOption({label:'少年ジャンプ'});
         await press('#btn-open-print');

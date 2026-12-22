@@ -10,7 +10,7 @@ const { chromium } = require('playwright');
         const page=await browser.newPage({viewport:{width:1366,height:768}});
         const errors=[];page.on('console',m=>{if(m.type()==='error'&&!m.text().includes('favicon')&&!m.text().includes('net::ERR_FAILED'))console.error(m.text());});page.on('pageerror', e=>errors.push(e.message));
         const published=process.env.SEKI_PUBLIC_SMOKE==='1';
-        const base=published?'https://koichem.github.io/SekiGae/redesign.html':'https://row.test/redesign.html';
+        const base=published?'https://koichem.github.io/SekiGae/index.html':'https://row.test/index.html';
         const routeFixture = async p => {if(!published) await p.route('**/*', route=>{
             const u=new URL(route.request().url());
             if(u.origin!=='https://row.test'||!/^\/[\w.-]+\.(html|js|css|json)$/.test(u.pathname))return route.abort();

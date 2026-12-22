@@ -74,7 +74,7 @@ async function check(browser) {
         }
     };
     try {
-        await p.goto('https://gap.test/redesign.html');
+        await p.goto('https://gap.test/index.html');
         await p.locator('nav button[aria-controls="tab-main"]').click();
         await seed(6,5,[8]);
         await board();

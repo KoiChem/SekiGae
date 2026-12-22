@@ -51,7 +51,7 @@ const closeTo = (a, b, why) => assert.ok(Math.abs(a - b) <= 1, why + ': ' + a + 
             if (u.hostname !== 'print.test' || !/^\/[a-z_.0-9-]+$/i.test(u.pathname) || !fs.existsSync(f)) return route.abort();
             return route.fulfill({ path: f });
         });
-        await page.goto('https://print.test/redesign.html?sample=1');
+        await page.goto('https://print.test/index.html?sample=1');
         const tap = sel => page.locator(sel).tap();
         await page.getByRole('button', { name: 'サンプルを使い始める' }).tap();
         await page.locator('#class-select:visible, #class-select-students:visible').selectOption({ label: '少年ジャンプ' });

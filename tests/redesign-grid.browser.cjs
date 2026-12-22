@@ -32,13 +32,12 @@ const {chromium} = require('playwright');
                 assert.equal(await p.locator('#soft-'+side+'-step').getAttribute('aria-label'), name+'の1段階の減算');
             }
         };
-        for (const entry of ['index.html','sample.html','redesign.html?sample=1','redesign.html']) {
-            const expanded = entry.startsWith('redesign');
+        for (const entry of ['sample.html','index.html?sample=1','index.html']) {
             await p.goto('https://grid.test/'+entry);
             if (entry.includes('sample')) await p.getByRole('button',{name:'サンプルを使い始める'}).click();
             await p.evaluate(() => openSeatSizeModal());
-            assert.deepEqual(await options('#seat-size-cols'), expanded ? [4,5,6,7,8,9,10] : [4,5,6,7,8]);
-            assert.deepEqual(await options('#seat-size-rows'), expanded ? [2,3,4,5,6,7,8,9,10] : [4,5,6,7,8,9,10]);
+            assert.deepEqual(await options('#seat-size-cols'), [4,5,6,7,8,9,10]);
+            assert.deepEqual(await options('#seat-size-rows'), [2,3,4,5,6,7,8,9,10]);
             await p.keyboard.press('Escape');
         }
         await p.evaluate(() => switchTab('tab-main'));
@@ -84,6 +83,6 @@ const {chromium} = require('playwright');
             });
         }
         assert.deepEqual(errors,[]);
-        console.log('PASS both editions and samples; 4x2, 9x3, 10x10; 100-person sort, reload, blocked shrink and A4 previews');
+        console.log('PASS canonical and both sample entrances; 4x2, 9x3, 10x10; 100-person sort, reload, blocked shrink and A4 previews');
     } finally { await browser.close(); }
 })().catch(error => { console.error(error); process.exitCode=1; });

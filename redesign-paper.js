@@ -1,4 +1,4 @@
-// Paper-only layout for redesign.html. The original roster and the on-screen board never receive line breaks.
+// Paper-only layout for index.html. The original roster and the on-screen board never receive line breaks.
 (() => {
     'use strict';
     const splitter = typeof Intl.Segmenter === 'function' ? new Intl.Segmenter('ja', {granularity:'grapheme'}) : null;

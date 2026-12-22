@@ -40,7 +40,7 @@ function analyzeRedesignSeatDetails(assignment, context) {
     return details;
 }
 
-// This script is loaded by redesign.html only. Shared app.js remains unchanged.
+// This script is loaded by index.html only. Shared app.js remains unchanged.
 // Preview, manual moves and confirmation must use the same pair counting as search.
 analyzeSoftConstraintsWithContext = analyzeRedesignSeatDetails;
 

@@ -1261,6 +1261,16 @@ let printSeatGaps = normalizePrintSeatGaps();
 let protectedExceptionSeats = new Set();
 /** バックアップ読込で選択モーダルを出すまで保持する解析済み JSON オブジェクト */
 let pendingImportBackupData = null;
+// Per-file metadata, not class data: preserve pre-validation rosters without changing a single ID.
+const repairableBackupRows = new WeakMap();
+const LEGACY_ROSTER_FILE_KEY = 'SekiGae_editable_legacy_rosters_v1';
+function markExportedLegacyRoster(backup, id, value) {
+    if (!value) return;
+    const c = JSON.parse(value);
+    if (validateTrialClassData(c, true) && !validateTrialClassData(c, false)) {
+        (backup[LEGACY_ROSTER_FILE_KEY] ??= []).push(id);
+    }
+}
 let pendingRegularRecovery = false;
 /** 全データ削除モーダルとバックアップ選択モーダルの往復状態 */
 let exportBackupReturnTarget = null;
@@ -2937,17 +2947,53 @@ function cancelRosterImportMode() {
     if (cb) cb();
 }
 
+// Old rosters may contain blank IDs, or A01 and a01 as distinct people. When a
+// teacher corrects those IDs, never map both occupied seats onto the same person.
+function createRosterSeatRemapper(previous, next) {
+    const grouped = new Map();
+    for (const p of previous) {
+        const k = normalizeRosterId(p.id);
+        if (!grouped.has(k)) grouped.set(k, []);
+        grouped.get(k).push(p);
+    }
+    const normalized = new Map(next.map(p => [normalizeRosterId(p.id),p]));
+    const fields = p => JSON.stringify(['name','kana','gender','attr1','attr2','flags'].map(k => String(p[k] ?? '').trim()));
+    const ambiguous = p => !normalizeRosterId(p.id) || grouped.get(normalizeRosterId(p.id))?.length > 1;
+    const repaired = new Map(), claimed = new Set();
+    const questionable = previous.filter(ambiguous);
+    // Normal unique IDs retain the existing behavior and cannot be assigned to another old pupil.
+    for (const p of previous) if (!ambiguous(p)) claimed.add(normalized.get(normalizeRosterId(p.id)));
+    for (const exact of [true, false]) {
+        for (const p of questionable) {
+            if (repaired.has(p) || !String(p.name ?? '').trim()) continue;
+            const same = x => fields(x) === fields(p) && (!exact || x.id === p.id);
+            if (questionable.filter(x => !repaired.has(x) && same(x)).length !== 1) continue;
+            const choices = next.filter(x => !claimed.has(x) && same(x));
+            if (choices.length === 1) { repaired.set(p,choices[0]); claimed.add(choices[0]); }
+        }
+    }
+    return assignment => {
+        const used = new Set();
+        return assignment.map(seat => {
+            if (!seat) return null;
+            const k = normalizeRosterId(seat.id), group = grouped.get(k);
+            let person;
+            if (!k || group?.length > 1) {
+                let matches = (group || []).filter(p => p.id === seat.id);
+                if (matches.length !== 1) matches = matches.filter(p => fields(p) === fields(seat));
+                if (matches.length === 1) person = repaired.get(matches[0]);
+            } else person = normalized.get(k);
+            if (!person || used.has(person)) return null;
+            used.add(person);
+            return person;
+        });
+    };
+}
+
 function finishRosterCommitFromTable(tempStudents) {
     invalidateManualSwapEvalCache();
     clearManualMoveSelection({ render: false, hideMessage: false });
-    const studentMap = new Map();
-    tempStudents.forEach(student => {
-        if (student.id) studentMap.set(normalizeRosterId(student.id), student);
-    });
-    const remapAssignment = assignment => assignment.map(seatStudent => {
-        if (!seatStudent || !seatStudent.id) return null;
-        return studentMap.get(normalizeRosterId(seatStudent.id)) || null;
-    });
+    const remapAssignment = createRosterSeatRemapper(currentStudents, tempStudents);
     const hadPlacement = Boolean(previewAssignment) || seatAssignment.some(Boolean);
     const assignment = remapAssignment(seatAssignment);
     if (!saveCurrentClassData({ students: tempStudents, assignment })) return false;
@@ -8812,6 +8858,7 @@ async function confirmExportBackup() {
             const key = `${PREFIX}data_${id}`;
             const val = readClassStorage(key);
             backupData[key] = val ?? JSON.stringify({ students: [] });
+            markExportedLegacyRoster(backupData, id, val);
         });
     } catch (error) {
         console.error('バックアップ書き出しエラー', error);
@@ -9087,11 +9134,65 @@ function onImportBackupFileChange(e) {
     reader.onload = async (ev) => {
         try {
             const raw = JSON.parse(ev.target.result);
-            pendingImportBackupData = {};
-            Object.keys(raw).forEach(k => {
+            const converted = {};
+            for (const k of Object.keys(raw)) {
                 const key = normalizeBackupStorageKey(k);
-                if (key) pendingImportBackupData[key] = raw[k];
-            });
+                if (!key) continue;
+                if (Object.hasOwn(converted, key) && converted[key] !== raw[k]) {
+                    throw new Error('複数の保存形式の同じクラスが混在しています。');
+                }
+                converted[key] = raw[k];
+            }
+            const oldKeys = Object.keys(raw).filter(k => normalizeBackupStorageKey(k));
+            const older = oldKeys.length > 0 && oldKeys.every(k => /^(?:SekigaeKun_v[1-6]_|SekigaeApp_v4_|SekiGaeTrial_v1_)/.test(k));
+            const tagged = Array.isArray(raw[LEGACY_ROSTER_FILE_KEY]) ? raw[LEGACY_ROSTER_FILE_KEY] : [];
+            const drafts = new Set();
+            for (const [key, value] of Object.entries(converted)) {
+                if (!key.startsWith(PREFIX + 'data_') || typeof value !== 'string') continue;
+                const id = key.slice((PREFIX + 'data_').length);
+                const c = JSON.parse(value);
+                if (!validateTrialClassData(c, true) || validateTrialClassData(c, false)) continue;
+                // A v7 export may also contain a carried-over, unfinished roster from an
+                // older installation. In an unseated draft there is no ambiguous placement.
+                const boards = [c, ...(c.histories || []), ...(c.shuffleCandidates || [])];
+                const unseated = boards.every(entry => !entry.assignment || entry.assignment.every(seat => seat === null));
+                // Last official v7 could auto-upgrade and then export case-sensitive v6 IDs
+                // without provenance. Preserve those genuinely distinct seats; this must not
+                // bless an arbitrary repeated literal ID on a present-day board.
+                const literalIdsUnique = list => {
+                    const ids = list.filter(Boolean).map(person => person.id?.trim());
+                    return !ids.some(id => !id) && new Set(ids).size === ids.length;
+                };
+                const distinctOldIds = literalIdsUnique(c.students || []) &&
+                    boards.every(entry => !entry.assignment || literalIdsUnique(entry.assignment));
+                if (older || tagged.includes(id) || unseated || distinctOldIds) drafts.add(id);
+            }
+            if (drafts.size) repairableBackupRows.set(converted, drafts);
+            // v6 and earlier exported a class name but omitted its data until first save.
+            // Only treat an omission in that known format as an empty class; never use it
+            // to erase an existing class with the same ID. Modern incomplete files still fail.
+            const systemKeys = Object.keys(raw).filter(k => normalizeBackupStorageKey(k) === PREFIX + 'system');
+            if (systemKeys.length === 1 && /^(?:SekigaeKun_v[1-6]|SekigaeApp_v4)_system$/.test(systemKeys[0])) {
+                const sys = JSON.parse(converted[PREFIX + 'system']);
+                if (!Array.isArray(sys?.classes) || sys.classes.some(c => !c || typeof c.name !== 'string') ||
+                    new Set(sys.classes.map(c => c.id)).size !== sys.classes.length) throw new Error('クラス一覧の形式');
+                const reserved = new Set([...appData.classes.map(c => c.id), ...sys.classes.map(c => c.id)]);
+                for (const c of sys.classes) {
+                    if (!c || typeof c.id !== 'string' || !/^[A-Za-z0-9_-]+$/.test(c.id)) throw new Error('クラス番号の形式');
+                    if (Object.hasOwn(converted, PREFIX + 'data_' + c.id)) continue;
+                    if (appData.classes.some(existing => existing.id === c.id) && (readClassStorage(PREFIX + 'system') !== null ||
+                        readClassStorage(PREFIX + 'data_' + c.id) !== null)) {
+                        let n = 1, id;
+                        do { id = c.id + '_empty' + n++; } while (reserved.has(id) || Object.hasOwn(converted, PREFIX + 'data_' + id));
+                        reserved.add(id);
+                        if (sys.currentClassId === c.id) sys.currentClassId = id;
+                        c.id = id; c.name += '（旧版・空）';
+                    }
+                    converted[PREFIX + 'data_' + c.id] = JSON.stringify({students: []});
+                }
+                converted[PREFIX + 'system'] = JSON.stringify(sys);
+            }
+            pendingImportBackupData = converted;
             openImportBackupModal();
         } catch (err) {
             await appAlert('読み込み失敗');
@@ -9342,7 +9443,7 @@ function validateImportedTrialBackup(fileObj, selectedIds) {
         if (!/^[A-Za-z0-9_-]+$/.test(id)) return 'クラス番号の形式が不正です。';
         const raw=fileObj[`${PREFIX}data_${id}`];
         if (typeof raw !== 'string') return '選択したクラスのデータがありません。';
-        try {const error=validateTrialClassData(JSON.parse(raw), true);if(error)return error;} catch {return 'クラスデータを解析できません。';}
+        try {const error=validateTrialClassData(JSON.parse(raw), !repairableBackupRows.get(fileObj)?.has(id));if(error)return error;} catch {return 'クラスデータを解析できません。';}
     }
     return null;
 }

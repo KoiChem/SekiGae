@@ -16,7 +16,7 @@ const { chromium, webkit } = require('playwright');
             if (url.origin !== 'https://seat.test' || !/^\/[\w.-]+\.(html|js|css|json)$/.test(url.pathname)) return route.abort();
             return route.fulfill({path:path.join(__dirname, '..', url.pathname.slice(1))});
         });
-        await page.goto('https://seat.test/redesign.html');
+        await page.goto('https://seat.test/index.html');
         await page.evaluate(() => {
             applyParsedRosterRows(Array.from({length:40}, (_,i) => ({
                 id:String(i+1).padStart(2,'0'), name:'架空'+(i+1), kana:'', gender:i<23?'男':'女', attr1:'', attr2:'', flags:''

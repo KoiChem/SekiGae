@@ -1,17 +1,23 @@
 // Real print on an isolated Chrome profile. npm Playwright on NODE_PATH, python3 + pypdf.
 const {chromium}=require('playwright');
 const {execFileSync}=require('node:child_process');
-const {readFileSync}=require('node:fs');
+const {readFileSync,writeFileSync,mkdtempSync,rmSync}=require('node:fs');
+const {tmpdir}=require('node:os');
 const assert=require('node:assert/strict');
 const path=require('node:path');
 const paperText=async page=>{
     const pdf=await page.pdf({preferCSSPageSize:true,printBackground:true});
-    const result=JSON.parse(execFileSync('python3',['-c',`
+    const dir=mkdtempSync(path.join(tmpdir(),'sekigae-paper-test-'));
+    let result;
+    try {
+        const file=path.join(dir,'sheet.pdf');writeFileSync(file,pdf);
+        result=JSON.parse(execFileSync('python3',['-c',`
 import json,sys,io
 from pypdf import PdfReader
-p=PdfReader(io.BytesIO(sys.stdin.buffer.read())).pages
+p=PdfReader(sys.argv[1]).pages
 print(json.dumps([len(p),p[0].extract_text()]))
-`],{input:pdf}));
+`,file],{timeout:20000}));
+    } finally {rmSync(dir,{recursive:true,force:true});}
     assert.equal(result[0],1);
     // Chrome's extracted CJK glyph maps may use Kangxi radicals or U+2027 for the middle dot; normalize the test oracle only.
     return result[1].normalize('NFKC').replace(/‧/gu,'・').replace(/[\s\x01]/gu,'');
@@ -29,7 +35,7 @@ const title='架空組', memo='この配置のテストメモ', raw='マルテ�
             return route.fulfill({body:readFileSync(path.join(__dirname,'..',u.pathname)),
                 contentType:({'js':'text/javascript','css':'text/css','html':'text/html','json':'application/json'})[u.pathname.split('.').pop()]});
         });
-        await page.goto('https://paper.test/redesign.html');
+        await page.goto('https://paper.test/index.html');
         await page.evaluate(({title,memo,raw})=>{
             appData.classes.find(c=>c.id===appData.currentClassId).name=title;
             document.getElementById('class-name-input').value=title;

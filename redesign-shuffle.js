@@ -1,4 +1,4 @@
-/* redesign.html のシャッフル。従来版の探索や保存形式には影響させない。 */
+/* index.html のシャッフル。従来版の探索や保存形式には影響させない。 */
 const REDESIGN_SHUFFLE_VERSION = 'seed-v12-redesign-row-balance';
 const REDESIGN_SHUFFLE_SLICE_MS = 12;
 

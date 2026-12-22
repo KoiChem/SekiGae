@@ -20,8 +20,8 @@ const { chromium } = require('playwright');
         const key = name => p.keyboard.press(name);
         const rows = () => el('#students-table tbody tr').evaluateAll(items =>
             items.map(tr => Array.from(tr.cells,td => td.textContent.trim()).slice(0,7)));
-        await p.goto('https://ui.test/redesign.html');
-        assert.equal(await el('.tab-header a').getAttribute('href'),'./redesign-guide.html');
+        await p.goto('https://ui.test/index.html');
+        assert.equal(await el('.tab-header a').getAttribute('href'),'./guide/index.html');
         const source = '番号\t氏名\t性別\n01\t架空 一\t男\n02\t架空 二\t女';
         await el('#import-tsv').fill('番号\t氏名');
         assert.ok(await el('#btn-roster-import').isDisabled());

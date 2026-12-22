@@ -1,5 +1,5 @@
 // node tests/redesign-print.browser.cjs (Playwright + Chrome, python3 + pypdf)
-// A4 previews and Ctrl/Command-P in redesign.html. Synthetic data; no real printer.
+// A4 previews and Ctrl/Command-P in index.html. Synthetic data; no real printer.
 const assert = require('node:assert/strict');
 const { execFileSync } = require('node:child_process');
 const path = require('node:path');
@@ -39,7 +39,7 @@ print(json.dumps([len(pages), round(float(box.width)), round(float(box.height)),
         const esc = () => page.keyboard.press('Escape');
         const ids = Array.from({ length: 40 }, (_, i) => 'S' + String(i + 1).padStart(2, '0'));
         const sheet = async orientation => assert.deepEqual(((await pdf(page, orientation)).match(/S\d{2}/g) || []).sort(), ids);
-        await page.goto('https://print.test/redesign.html');
+        await page.goto('https://print.test/index.html');
         await page.evaluate(ids => {
             applyParsedRosterRows(ids.map(id => ({ id, name: '架空', kana: 'かくう', gender: '', attr1: 'HIDDEN', attr2: 'SECRET', flags: '' })), 'replace');
             switchTab('tab-main');

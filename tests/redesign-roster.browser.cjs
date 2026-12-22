@@ -10,7 +10,7 @@ const { chromium, webkit } = require('playwright');
         ]) {
             const p = await browser.newPage({viewport:{width,height},locale:'ja-JP'});
             const errors=[]; p.on('pageerror',e=>errors.push(e.message));
-            const url=process.env.SEKI_PUBLIC ? 'https://koichem.github.io/SekiGae/redesign.html' : 'https://ui.test/redesign.html';
+            const url=process.env.SEKI_PUBLIC ? 'https://koichem.github.io/SekiGae/index.html' : 'https://ui.test/index.html';
             if (!process.env.SEKI_PUBLIC) await p.route('https://ui.test/**', route=>{
                 const name=new URL(route.request().url()).pathname.slice(1);
                 if (!/^[\w.-]+$/.test(name)) return route.abort();

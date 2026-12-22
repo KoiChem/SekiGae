@@ -55,7 +55,7 @@ async function check(browser, width, height) {
         assert.equal(await page.evaluate(() => window.scrollY), 0, 'Tools scroll inside the app only');
     };
 
-    await page.goto('https://seat.test/redesign.html');
+    await page.goto('https://seat.test/index.html');
     await btn('import-tsv').fill(Array.from({length:40}, (_,i) => 'P'+(i+1)+'\t生徒'+(i+1)+'\t\t'+(i%2?'女':'男')).join('\n'));
     await activate('btn-roster-import');
     await page.waitForTimeout(550); // Guard for a double activation of the import/apply buttons.

@@ -16,7 +16,7 @@ const { chromium } = require('playwright');
             const file = path.join(__dirname, '..', url.pathname.slice(1));
             return fs.existsSync(file) ? route.fulfill({path:file}) : route.abort();
         });
-        await page.goto('https://seat.test/redesign.html');
+        await page.goto('https://seat.test/index.html');
         await page.locator('#import-tsv').fill(Array.from({ length:40 }, (_,i) =>
             String(i+1).padStart(2,'0')+'\t架空'+(i+1)+'\t\t'+(i<20?'男':'女')).join('\n'));
         await page.locator('#btn-roster-import').click();
