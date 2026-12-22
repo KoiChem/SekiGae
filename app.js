@@ -1407,7 +1407,17 @@ async function restoreShuffleCandidate(index) {
 function refreshBackupStatus() {
     const status = document.getElementById('backup-status');
     if (!status) return;
-    status.textContent = lastBackupAt ? `最終バックアップ: ${lastBackupAt}` : '最終バックアップ: まだ保存していません';
+    // Historical lastBackupAt could refer to a different class or another browser.
+    // Keep it in the old data format; only locally observed downloads support this label.
+    try {
+        const started = readClassStorage(PREFIX + 'export_started_' + appData.currentClassId);
+        const date = started && new Date(started);
+        status.textContent = date && Number.isFinite(date.getTime())
+            ? 'このクラスの書き出し開始：' + date.toLocaleString('ja-JP',{year:'numeric',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit'})
+            : 'このクラスの書き出し：記録なし';
+    } catch {
+        status.textContent = 'このクラスの書き出し記録を読み込めません';
+    }
 }
 
 /** 引数は開発時の比較・検証用。利用者の操作では常に新しいseedを使う。 */
@@ -3319,7 +3329,11 @@ async function deleteCurrentClass() {
         const next = { classes, currentClassId: classes[0].id };
         if (systemReadFailed) return reportSaveFailure('クラス一覧の読み込みに失敗しました。');
         const key = PREFIX + 'data_' + appData.currentClassId;
-        try { writeClassStorageBatch({ [PREFIX + 'system']: JSON.stringify(next), [key]: null }); }
+        try {
+            const entries = { [PREFIX + 'system']: JSON.stringify(next), [key]: null };
+            forgetLocalClassReceipts(entries,[appData.currentClassId]);
+            writeClassStorageBatch(entries);
+        }
         catch (error) { return reportSaveFailure(error); }
         appData = next;
         updateClassSelects();
@@ -3665,7 +3679,7 @@ function togglePrintView() {
 // 印刷だけで名簿を上書きしたり、未反映の変更を無視して旧名簿を出力したりしない。
 function getPrintError() {
     if (document.getElementById('import-tsv').value.trim()) {
-        return '「名簿管理」に未反映の貼り付けがあります。「編集表に反映」を押してから「座席表・設定」に切り替えるか、不要なら貼り付け欄を空にしてください。';
+        return '「名簿」で「名簿の内容を確認」→「名簿を反映して座席表へ」と進んでください。貼り付けをやめるときは「クリア」を押してください。';
     }
     if (document.getElementById('class-name-input').value.trim() !== getCurrentClassName().trim()) {
         return '「名簿管理」でクラス名を保存してから印刷してください。';
@@ -5314,7 +5328,7 @@ function handleShuffleUnexpectedError(error) {
     isShuffleCancelled = false;
     activeShuffleRun = null;
 }
-function finalizeShuffleSuccess(bestAssign, finalScore) {
+function finalizeShuffleSuccess(bestAssign, finalScore, scoringStatus = 'unknown') {
     previewAssignment = bestAssign;
     clearManualSwapUndoStack();
     if (activeShuffleRun) {
@@ -5334,11 +5348,12 @@ function finalizeShuffleSuccess(bestAssign, finalScore) {
     activeShuffleRun = null;
     syncShuffleCandidateControls();
     setActionButtons(true, true);
-    if (finalScore > 0) {
-        showAlert(`シャッフル完了。\n必須ルールを守ったうえで、個人ポイントの集中を優先して抑えました。金枠の座席と「詳細ログ」で内訳を確認できます。`, "warning");
-    } else {
-        showAlert(`配置が完了しました。（必須ルールを満たし、優先ルールのポイントは0です）`, "success");
-    }
+    const hint = scoringStatus === 'scored' && finalScore > 0
+        ? '金枠は優先ルールの重複です。'
+        : '';
+    const lead = scoringStatus === 'unchecked' ? '採点を照合できず、改善探索前の候補を表示。' : '候補を作成。';
+    showAlert(lead + hint + '「座席を確定」で採用。',
+        hint || scoringStatus === 'unchecked' ? 'warning' : 'success');
     isCalculating = false;
     isShuffleCancelled = false;
     renderAssignments();
@@ -6669,11 +6684,12 @@ function showLogModal() {
     if(!lastShuffleLog) return;
     const log = lastShuffleLog;
     const d = log.details || {};
+    const hidePoints = ['off','no-history','unchecked'].includes(log.redesignSearch?.scoringStatus);
     let html = `
         <div class="log-section">
             <h3>配置調整の処理記録</h3>
             <ul class="log-list">
-                <li>・総計算時間：<b>${log.totalTime.toFixed(2)} 秒</b> （ポイントが残る場合は約20秒まで調整。0なら早期終了）</li>
+                <li>・総計算時間：<b>${log.totalTime.toFixed(2)} 秒</b> ${hidePoints ? '' : '（ポイントが残る場合は約20秒まで調整。0なら早期終了）'}</li>
                 <li>・初期解生成（MRVバックトラッキング）：<b>${(log.phaseATime || 0).toFixed(2)} 秒</b>${log.initialSolutionRuns != null ? `（生成 <b>${log.initialSolutionRuns}</b> 通り）` : (log.multiStartRuns != null ? `（生成 <b>${log.multiStartRuns}</b> 通り）` : '')}</li>
                 <li>・焼きなまし探索（SA）：<b>${(log.phaseBTime || 0).toFixed(2)} 秒</b>${log.annealingStartRuns != null ? `（上位 <b>${log.eliteStartRuns}</b> 通り＋多様 <b>${log.diverseStartRuns}</b> 通りの計 <b>${log.annealingStartRuns}</b> 通り／エリートは選抜内第 <b>${(log.eliteIndex ?? 0) + 1}</b>）` : (log.multiStartRuns != null ? `（エリートは<b>第 ${(log.eliteIndex ?? 0) + 1}</b> 通り）` : '')}</li>
                 <li>・最終微調整（山登り）：<b>${(log.phaseCTime || 0).toFixed(2)} 秒</b></li>
@@ -6682,12 +6698,12 @@ function showLogModal() {
                 <li>・試行スワップ：<b>${(log.swapTrials || 0).toLocaleString()}回</b>（悪化受理 ${(log.acceptedWorse || 0).toLocaleString()}回）</li>
                 ${log.threeCycleTrials != null ? `<li>・3人循環：<b>${log.threeCycleTrials.toLocaleString()}回</b>（SAでの改善 ${(log.threeCycleImprovements || 0).toLocaleString()}回、悪化受理 ${(log.threeCycleAcceptedWorse || 0).toLocaleString()}回／山登りでの試行 ${(log.hillThreeCycleTrials || 0).toLocaleString()}回、改善 ${(log.hillThreeCycleImprovements || 0).toLocaleString()}回）</li>` : ''}
                 ${log.twoPairTrials != null ? `<li>・2ペア4人再配置：<b>${log.twoPairTrials.toLocaleString()}回</b>（有効候補 ${(log.twoPairCandidates || 0).toLocaleString()}通り、SAでの改善 ${(log.twoPairImprovements || 0).toLocaleString()}回、悪化受理 ${(log.twoPairAcceptedWorse || 0).toLocaleString()}回／山登りでの試行 ${(log.hillTwoPairTrials || 0).toLocaleString()}回、有効候補 ${(log.hillTwoPairCandidates || 0).toLocaleString()}通り、改善 ${(log.hillTwoPairImprovements || 0).toLocaleString()}回）</li>` : ''}
-                <li>・最終評価順序：<b>最大個人ポイント → 個人ポイントの分布 → 総合ポイント</b></li>
+                ${hidePoints ? '' : `<li>・最終評価順序：<b>最大個人ポイント → 個人ポイントの分布 → 総合ポイント</b></li>
                 <li style="padding-left: 15px; font-weight:bold;">最大個人ポイント：<span style="color:${(d.maxIndividualPenalty || 0) > 0 ? '#a56f00' : '#27ae60'}">${formatPenaltyPoints(d.maxIndividualPenalty)} 点</span> ／ ポイントがある生徒：${d.penalizedStudentCount || 0} 人</li>
-                <li style="padding-left: 15px; font-weight:bold;">総合ポイント：<span style="color:${log.finalScore > 0 ? '#a56f00' : '#27ae60'}">${formatPenaltyPoints(log.finalScore)} 点</span></li>
+                <li style="padding-left: 15px; font-weight:bold;">総合ポイント：<span style="color:${log.finalScore > 0 ? '#a56f00' : '#27ae60'}">${formatPenaltyPoints(log.finalScore)} 点</span></li>`}
             </ul>
         </div>
-        <div class="log-section">
+        <div class="log-section" ${hidePoints ? 'hidden' : ''}>
             <h3>総合ポイントの内訳（合計：${formatPenaltyPoints(log.finalScore)} 点）</h3>
     `;
     const parsePenaltyPoint = txt => {
@@ -6780,7 +6796,10 @@ function showLogModal() {
     html += `</div><div class="log-section" style="background:#fff3cd; border-color:#ffeeba;">
         <h3 style="color:#856404; border-bottom-color:#ffeeba;">配置結果の要約</h3>
         <p style="font-size:0.9em; line-height:1.6; color:#555; margin:0;">`;
-    if (log.finalScore === 0) html += `<b>配置調整が完了しました。</b><br>必須ルールを守ったうえで、優先ルールのポイントは0です。`;
+    if (log.redesignSearch?.scoringStatus === 'off') html += '必須ルールを満たす候補です。優先ルールの採点はオフです。';
+    else if (log.redesignSearch?.scoringStatus === 'no-history') html += '必須ルールを満たす候補です。比較する確定履歴はまだありません。';
+    else if (log.redesignSearch?.scoringStatus === 'unchecked') html += '必須ルールを満たす候補です。採点を照合できなかったため、改善探索前の候補を表示しています。';
+    else if (log.finalScore === 0) html += '必須ルールを満たす候補です。優先ルールの重複によるポイントはありません。';
     else html += `必須ルールはすべて満たしています。<br>まず一人にポイントが集中しないこと、次に分布、最後に総合ポイントを比較した配置です。`;
     html += `</p></div>`;
     document.getElementById('log-content-area').innerHTML = html; document.getElementById('log-modal').style.display = 'flex';
@@ -8851,10 +8870,12 @@ async function confirmExportBackup() {
         return;
     }
     const filteredSystem = buildFilteredSystemForExport(selectedIds);
+    const ids = filteredSystem.classes.map(c => c.id);
+    if (!ids.length) return appAlert('書き出すクラスを選び直してください。');
     const backupData = {};
     backupData[`${PREFIX}system`] = JSON.stringify(filteredSystem);
     try {
-        selectedIds.forEach(id => {
+        ids.forEach(id => {
             const key = `${PREFIX}data_${id}`;
             const val = readClassStorage(key);
             backupData[key] = val ?? JSON.stringify({ students: [] });
@@ -8871,10 +8892,18 @@ async function confirmExportBackup() {
     a.href = 'data:text/json;charset=utf-8,' + encodeURIComponent(JSON.stringify(backupData));
     a.download = `SekiGae_${yymmdd}.json`;
     a.click();
-    lastBackupAt = new Date().toLocaleString();
-    saveCurrentClassData();
+    // A browser cannot observe whether a user finished saving the file. Record
+    // the start only, scoped to the exported IDs, without reserializing a class.
+    let recorded = true;
+    try {
+        writeClassStorageBatch(Object.fromEntries(ids.map(id => [PREFIX + 'export_started_' + id, d.toISOString()])));
+    } catch { recorded = false; }
     refreshBackupStatus();
-    closeExportBackupModal({ downloadStarted: true, classCount: selectedIds.length });
+    closeExportBackupModal({ downloadStarted: true, classCount: ids.length });
+    if (!recorded) {
+        const note = document.getElementById('backup-status');
+        if (note) note.textContent += '（今回の書き出し時刻は記録できませんでした）';
+    }
 }
 
 function readRegularRecoveryTarget() {
@@ -8886,32 +8915,104 @@ function readRegularRecoveryTarget() {
     return system;
 }
 
-function getRegularRecoveryCandidates(system, recovered) {
+// The old ID-only recovery marker cannot distinguish a newer old-version class
+// from a revision already brought across. Never use it to hide unverified data.
+const regularSourceVersions = new Map();
+const regularVersionKey = id => PREFIX + 'regular_versions_' + id;
+function regularSourceRows() {
     if (SAMPLE_MODE) return [];
-    const read = key => appStorage.getItem(key);
+    const overlay = JSON.parse(appStorage.getItem(OLD_REGULAR_PREFIX + 'restored') ?? '{}');
+    if (!overlay || typeof overlay !== 'object' || Array.isArray(overlay)) throw Error('旧版の復元形式');
+    const read = key => Object.hasOwn(overlay, key) ? overlay[key] : appStorage.getItem(key);
     const previous = readPreviousClassSystem(OLD_REGULAR_PREFIX, read);
-    if (!previous) return [];
+    const classes = previous?.classes ?? [];
+    if (new Set(classes.map(c => c.id)).size !== classes.length) throw Error('旧版のクラスIDが重複しています。');
+    return classes.map(({id,name}) => ({id,name,data:readPreviousClassData(OLD_REGULAR_PREFIX,id,read)}));
+}
+// Native SHA-256 is used solely as a small identity for the exact source
+// revision. Never hash/modify the saved target, and never keep a second roster.
+async function prepareRegularVersions() {
+    if (SAMPLE_MODE || !globalThis.crypto?.subtle || typeof TextEncoder === 'undefined') return;
+    const rows = regularSourceRows();
+    const present = new Set(rows.map(r => r.id));
+    for (const id of regularSourceVersions.keys()) if (!present.has(id)) regularSourceVersions.delete(id);
+    for (const row of rows) {
+        const prior = regularSourceVersions.get(row.id);
+        if (prior?.name === row.name && prior.data === row.data) continue;
+        const bytes = new TextEncoder().encode(JSON.stringify([row.name,row.data]));
+        const hash = await crypto.subtle.digest('SHA-256',bytes);
+        const version = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('');
+        regularSourceVersions.set(row.id,{...row,version});
+    }
+}
+function regularVersion(row) {
+    const saved = regularSourceVersions.get(row.id);
+    return saved?.name === row.name && saved.data === row.data ? saved.version : null;
+}
+function readRegularVersions(raw) {
+    const rows = JSON.parse(raw ?? '[]');
+    if (!Array.isArray(rows) || rows.some(r=>!Array.isArray(r) || r.length!==2 || typeof r[0]!=='string' || typeof r[1]!=='string'))
+        throw Error('引き継ぎ記録を読み込めません。');
+    return rows;
+}
+function rememberRegularVersion(entries, row, target, read = readClassStorage) {
+    const version = regularVersion(row);
+    if (!version) return;
+    const key = regularVersionKey(row.id);
+    const refs = readRegularVersions(entries[key] ?? read(key));
+    if (!refs.some(([v,id])=>v===version && id===target))
+        entries[key] = JSON.stringify([...refs,[version,target]]);
+}
+// Editing/renaming keeps a class's history, but deletion or an external
+// replacement severs the target identity, even if a new class reuses its ID.
+function forgetLocalClassReceipts(entries, replaced) {
+    const targets = new Set(replaced);
+    for (const id of targets) {
+        const key = PREFIX + 'export_started_' + id;
+        if (readClassStorage(key) !== null) entries[key] = null;
+    }
+    for (const [key,value] of Object.entries(readRestoredData() ?? {})) {
+        if (!key.startsWith(regularVersionKey('')) || !value) continue;
+        const old = readRegularVersions(value);
+        const remaining = old.filter(([,target]) => !targets.has(target));
+        if (remaining.length !== old.length) entries[key] = remaining.length ? JSON.stringify(remaining) : null;
+    }
+}
+function recoveryIdentityMatches(row, target, reserved) {
+    if (row.id === target.id) return row.name === target.name;
+    if (reserved.has(target.id) || !target.id.startsWith(row.id)) return false;
+    const tail = target.id.slice(row.id.length);
+    return (/^_legacy(?:[2-9]|[1-9]\d+)?$/.test(tail) && target.name === row.name+'（旧版）') ||
+        (/^_copy\d+$/.test(tail) && target.name === row.name+'（コピー）');
+}
+// Same name, bytes, or suffix alone is not an identity. Existing duplicates
+// are never deleted; ambiguity keeps the old source available for manual review.
+function findRegularCopy(row, classes, reserved, read = readClassStorage) {
+    return classes.find(c => recoveryIdentityMatches(row,c,reserved) && read(PREFIX+'data_'+c.id) === row.data);
+}
+function getRegularRecoveryCandidates(system) {
+    const rows = regularSourceRows();
+    if (!rows.length) return [];
     system ??= readRegularRecoveryTarget();
-    recovered ??= new Set(JSON.parse(readClassStorage(regularRecoveryKey) ?? '[]'));
-    return previous.classes.flatMap(({ id, name }) => {
-        if (recovered.has(id)) return [];
-        const data = readPreviousClassData(OLD_REGULAR_PREFIX, id, read);
-        if (data === null || (system.classes.some(entry => entry.id === id) &&
-            readClassStorage(PREFIX + 'data_' + id) === data)) return [];
-        return [{ id, name, data }];
+    const reserved = new Set(rows.map(r=>r.id)), live = new Set(system.classes.map(c=>c.id));
+    return rows.filter(row => {
+        const version = regularVersion(row);
+        if (version && readRegularVersions(readClassStorage(regularVersionKey(row.id)))
+            .some(([v,id])=>v===version && live.has(id))) return false;
+        return !findRegularCopy(row,system.classes,reserved);
     });
 }
-
 function recoverRegularClasses(selectedIds) {
     if (SAMPLE_MODE) return 0;
     const system = readRegularRecoveryTarget();
     const recovered = new Set(JSON.parse(readClassStorage(regularRecoveryKey) ?? '[]'));
-    const candidates = getRegularRecoveryCandidates(system, recovered).filter(entry => selectedIds.includes(entry.id));
+    const reserved = new Set(regularSourceRows().map(c => c.id));
+    const candidates = getRegularRecoveryCandidates(system).filter(entry => selectedIds.includes(entry.id));
     if (!candidates.length) return 0;
     const entries = Object.create(null);
     for (const { id, name, data } of candidates) {
         let error;
-        try { error = validateTrialClassData(JSON.parse(data)); }
+        try { error = data === null ? null : validateTrialClassData(JSON.parse(data)); }
         catch { error = '保存データを解析できません。'; }
         if (error) throw new Error(`「${name}」を引き継げません。 ${error}`);
         const hasId = key => system.classes.some(entry => entry.id === key) ||
@@ -8921,10 +9022,11 @@ function recoverRegularClasses(selectedIds) {
         if (collision) {
             targetId = id + '_legacy';
             let suffix = 2;
-            while (hasId(targetId)) targetId = id + '_legacy' + suffix++;
+            while (hasId(targetId) || reserved.has(targetId)) targetId = id + '_legacy' + suffix++;
         }
         system.classes.push({ id: targetId, name: collision ? name + '（旧版）' : name });
-        entries[PREFIX + 'data_' + targetId] = data;
+        if (data !== null) entries[PREFIX + 'data_' + targetId] = data;
+        rememberRegularVersion(entries,{id,name,data},targetId);
         recovered.add(id);
     }
     entries[PREFIX + 'system'] = JSON.stringify(system);
@@ -8947,14 +9049,22 @@ function updateRegularRecoveryButton() {
 async function offerRegularRecoveryOnStartup() {
     if (SAMPLE_MODE) return;
     try {
-        if (appStorage.getItem(regularRecoveryNoticeKey) !== null || !getRegularRecoveryCandidates().length) return;
+        if (appStorage.getItem(regularRecoveryNoticeKey) !== null) return;
+        const candidates = getRegularRecoveryCandidates();
+        if (!candidates.length) return;
+        // An old release did not record source versions. If its remapped copy
+        // exists but has changed, never claim the source is missing. Leave
+        // manual recovery available under Data for the teacher to decide.
+        const current = readRegularRecoveryTarget().classes;
+        const reserved = new Set(regularSourceRows().map(r=>r.id));
+        if (candidates.every(row => current.some(c => c.id !== row.id && recoveryIdentityMatches(row,c,reserved)))) return;
     } catch (error) {
         console.warn('旧通常版の引き継ぎ案内を確認できませんでした。', error);
         return;
     }
 
     const proceed = await showAppDialog(
-        '以前のクラスがこのブラウザに残っています。引き継ぐクラスを選べます。あとで引き継ぐ場合は、座席表・設定の「旧通常版のデータを引き継ぐ」から開けます。',
+        '旧版のクラスを引き継ぎますか？ あとでも「データ」から選べます。',
         { confirm: true, confirmLabel: '引き継ぐクラスを選ぶ', cancelLabel: 'あとで' }
     );
     try { appStorage.setItem(regularRecoveryNoticeKey, '1'); }
@@ -8965,6 +9075,7 @@ async function offerRegularRecoveryOnStartup() {
 async function openRegularRecovery() {
     if (SAMPLE_MODE) return;
     try {
+        await prepareRegularVersions();
         const candidates = getRegularRecoveryCandidates();
         if (!candidates.length) {
             updateRegularRecoveryButton();
@@ -8984,6 +9095,7 @@ async function openRegularRecovery() {
 
 async function confirmRegularRecovery(selectedIds) {
     try {
+        await prepareRegularVersions();
         const count = recoverRegularClasses(selectedIds);
         closeImportBackupModal();
         loadAppSystemData();
@@ -9084,6 +9196,9 @@ function mergeImportedBackupIntoLocalStorage(fileObj, selectedIds) {
         const key = PREFIX + 'data_' + id;
         return [key, fileObj[key]];
     }));
+    // Imported metadata is not proof of a download from this browser. An
+    // overwrite can also change what the same class ID refers to.
+    forgetLocalClassReceipts(entries,selectedIds);
     writeClassStorageBatch({ ...entries, [sysKey]: JSON.stringify(localSys) });
 }
 

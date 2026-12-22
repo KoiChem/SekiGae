@@ -168,7 +168,7 @@
             }
             return { id, name, data };
         });
-        return { currentClassId: system.currentClassId, classes };
+        return { prefix, currentClassId: system.currentClassId, classes };
     }
 
     function readSources(all = false) {
@@ -183,7 +183,7 @@
     }
 
     // Keep full class JSON strings (including newer/unknown fields), not reserialized UI models.
-    function merged(base, sources) {
+    function merged(base, sources, recordOrigins = false) {
         const out = { ...base };
         const read = k => Object.hasOwn(base, k) ? base[k] : null;
         const existing = readPreviousClassSystem(PREFIX, read);
@@ -197,11 +197,11 @@
             for (const {id, name, data} of source.classes) {
                 let next = id;
                 if (ids.has(id) || Object.hasOwn(out, DATA + id)) {
-                    const matches = c => (out[DATA + c.id] ?? null) === data;
-                    // Match only the exact ID or an earlier explicit-copy ID with identical name AND data.
-                    const same = classes.find(c => matches(c) && ((c.id === id && c.name === name) ||
-                        (c.id.startsWith(id + '_copy') && /^\d+$/.test(c.id.slice((id + '_copy').length)) && c.name === name + '（コピー）')));
+                    const sourceRow = {id,name,data};
+                    const same = classes.find(c => recoveryIdentityMatches(sourceRow,c,reserved) && (out[DATA + c.id] ?? null) === data);
                     if (same) {
+                        if (recordOrigins && source.prefix === OLD_REGULAR_PREFIX)
+                            rememberRegularVersion(out,sourceRow,same.id,()=>null);
                         if (source.currentClassId === id) sourceActive = same.id;
                         continue;
                     }
@@ -212,6 +212,8 @@
                 ids.add(next);
                 classes.push({id: next, name: next === id ? name : name + '（旧版）'});
                 if (data !== null) out[DATA + next] = data;
+                if (recordOrigins && source.prefix === OLD_REGULAR_PREFIX)
+                    rememberRegularVersion(out,{id,name,data},next,()=>null);
                 if (id === source.currentClassId) sourceActive = next;
             }
             active ||= sourceActive;
@@ -252,7 +254,7 @@
         if (has && raw[PROMOTED] !== '1') {
             const sources = readSources();
             if (sources.length) {
-                const out = merged(raw, sources);
+                const out = merged(raw, sources, true);
                 const legacyOverlay = JSON.parse(localStorage.getItem(restoredDataKey) || '{}');
                 for (const k of [UI_LAYOUT_STORAGE_KEY, regularRecoveryKey, regularRecoveryNoticeKey]) {
                     const v = Object.hasOwn(legacyOverlay, k) ? legacyOverlay[k] : localStorage.getItem(k);
@@ -273,6 +275,22 @@
                 }
             }
         }
+        // On an already-promoted installation, record only byte-identical,
+        // identifiable copies. This prevents future edits from making the same
+        // old input look new. No hidden merges, rewrites or automatic deletions.
+        if (has && raw[PROMOTED] === '1' && raw[SYSTEM] && regularSourceVersions.size) {
+            try {
+                const classes = JSON.parse(raw[SYSTEM]).classes;
+                const rows = regularSourceRows();
+                const reserved = new Set(rows.map(r=>r.id));
+                const updates = Object.create(null);
+                for (const row of rows) {
+                    const match = findRegularCopy(row,classes,reserved);
+                    if (match) rememberRegularVersion(updates,row,match.id);
+                }
+                if (Object.keys(updates).length) writeClassStorageBatch(updates);
+            } catch (error) { console.warn('旧版の取り込み記録は更新していません。',error); }
+        }
         if (localStorage.getItem(restoredDataKey) !== null || localStorage.getItem(SYSTEM) !== null ||
             localStorage.getItem(DATA + 'class_default') !== null) offerRegularRecoveryOnStartup = async () => {};
         byId('delete-all-data-title').textContent = 'このブラウザの座席データをすべて削除しますか？';
@@ -286,28 +304,43 @@
         };
     }
 
+    function storageError() {
+        document.body.inert = true;
+        const dialog = document.createElement('dialog');
+        dialog.id = 'redesign-storage-error';
+        dialog.className = 'app-dialog';
+        dialog.setAttribute('aria-label', 'ブラウザの保存設定を確認してください');
+        const message = document.createElement('p');
+        message.textContent = '保存データを安全に開けなかったため、上書きせず停止しました。サイトデータは削除せず、ブラウザの保存設定を確認して再読み込みしてください。サンプルは保存せずに利用できます。';
+        const link = document.createElement('a');
+        link.href = './index.html?sample=1';
+        link.textContent = 'サンプルで試す';
+        dialog.append(message,link);
+        document.body.append(dialog);
+        dialog.showModal();
+    }
     if (!SAMPLE_MODE) {
-        try {
-            installStore();
-            setupPromotion();
-        } catch {
-            // ストレージが禁止された環境でも、通常版へのフォールバック書込はしない。
-            const dialog = document.createElement('dialog');
-            dialog.id = 'redesign-storage-error';
-            dialog.className = 'app-dialog';
-            dialog.setAttribute('aria-label', 'ブラウザの保存設定を確認してください');
-            const message = document.createElement('p');
-            message.textContent = '保存データを安全に開けなかったため、上書きせず停止しました。サイトデータは削除せず、ブラウザの保存設定を確認して再読み込みしてください。サンプルは保存せずに利用できます。';
-            const link = document.createElement('a');
-            link.href = './index.html?sample=1';
-            link.textContent = 'サンプルで試す';
-            dialog.append(message, link);
-            document.body.append(dialog);
-            dialog.showModal();
-            return;
-        }
+        try { installStore(); } catch { storageError(); return; }
     }
     guardClassChanges();
-    window.onload = redesignStartup;
+    // Other UI modules install their listeners synchronously. Keep the page
+    // non-interactive until promotion (including origin receipts) is atomic.
+    document.documentElement.inert = true;
     document.body.inert = false;
+    window.onload = async () => {
+        try {
+            if (!SAMPLE_MODE) {
+                // Lack of Web Crypto or a malformed unselected legacy source
+                // must not block intact current data; exact comparisons remain.
+                try { await prepareRegularVersions(); } catch (e) { console.warn('旧版の版を確認できません。',e); }
+                setupPromotion();
+            }
+        } catch {
+            document.documentElement.inert = false;
+            storageError();
+            return;
+        }
+        document.documentElement.inert = false;
+        await redesignStartup();
+    };
 })();

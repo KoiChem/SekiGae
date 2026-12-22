@@ -26,6 +26,8 @@ const root = path.resolve(__dirname, '..');
                 await page.goto(base+(sample?'sample.html':'index.html'));
                 if (sample) {
                     await page.waitForURL('**/index.html?sample=1');
+                    const official=page.locator('#sample-mode-modal').getByRole('link',{name:'正式版を開く',exact:true});
+                    assert.match(await official.getAttribute('href'),/index\.html$/);
                     await page.getByRole('button',{name:'サンプルを使い始める'}).click();
                 }
                 await at('.tab-btn[aria-controls="tab-students"]').click();
@@ -42,6 +44,8 @@ const root = path.resolve(__dirname, '..');
             await at('#import-tsv').fill('01\t架空 名');
             assert.equal(await at('.b-storage-hint').isVisible(),false);
             assert.equal(await at('#btn-roster-import').isVisible(),true);
+            assert.equal((await at('#btn-roster-import').innerText()).trim(),'名簿の内容を確認');
+            assert.equal(await at('#roster-state').innerText(),'確認待ち');
             assert.deepEqual(await page.evaluate(()=>({...localStorage})),before,'sample cannot change official data');
             await openPaste(false);
             await at('#import-tsv').fill('01\t架空 名');

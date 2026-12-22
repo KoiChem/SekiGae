@@ -479,6 +479,10 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
         time: '探索時間の上限に到達しました',
         budget: '予定した探索を完了しました'
     };
+    function stopLabel(reason, status) {
+        if ((status === 'off' || status === 'no-history') && reason === 'zero') return '必須ルールを満たす候補を作成';
+        return stopLabels[reason];
+    }
     showLogModal = function() {
         originalShowLog();
         if (!lastShuffleLog?.redesignSearch) return;
@@ -504,7 +508,7 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
         }
         const row = document.createElement('li');
         const count = Object.values(proposals).reduce((sum, n) => sum + n, 0);
-        row.textContent = '・終了理由：' + stopLabels[reason] + (count ? '（改善の試行 ' + count.toLocaleString() + ' 回）' : '');
+        row.textContent = '・終了理由：' + stopLabel(reason,log.redesignSearch.scoringStatus) + (count ? '（改善の試行 ' + count.toLocaleString() + ' 回）' : '');
         summary.prepend(row);
         const edge = log.redesignSearch.edgeBalance;
         if (edge?.enabled) {
@@ -805,8 +809,10 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
             const finalScore = detailed.totalScore;
             const reason = !sameScores ? 'checked' : finalScore === 0 ? 'zero' : proof ? 'certified'
                 : hasSearchTimeRemaining(timeline) ? 'budget' : 'time';
-            showProgressModal({ phase:stopLabels[reason], score:finalScore }, timeline,
-                formatConstraintProgressHtml(detailed, hasWindowEdge, hasCorridorEdge), true);
+            const scoringStatus = !sameScores ? 'unchecked' : !legacyScoring ? 'off' : !histories.length ? 'no-history' : 'scored';
+            const showPoints = scoringStatus === 'scored';
+            showProgressModal({ phase:stopLabel(reason,scoringStatus), score:showPoints ? finalScore : null }, timeline,
+                showPoints ? formatConstraintProgressHtml(detailed, hasWindowEdge, hasCorridorEdge) : null, true);
             await redesignYieldSearch(timeline);
             // Never attach a result after cancellation, nor under a different class/board.
             if (isShuffleCancelled || active !== run || activeShuffleRun !== run) return;
@@ -832,11 +838,10 @@ async function redesignRunPhaseDTimePriorityReheats(bestAssign, bestDetails, reh
                 initialSolutionRuns:initial.initialSolutions.length, annealingStartRuns:B?.k ?? 0, eliteStartRuns:selected.eliteCount,
                 diverseStartRuns:selected.diverseCount, eliteIndex:eliteIdx, seed:run.seed, seedSource:run.seedSource,
                 algorithmVersion:run.algorithmVersion, searchBudgets:{...SEEDED_SEARCH_BUDGETS},
-                redesignSearch:{ reason, proposals:timeline.proposals, samples:timeline.samples,
+                redesignSearch:{ reason, scoringStatus, proposals:timeline.proposals, samples:timeline.samples,
                     initialMethod:timeline.initialMethod, samplingStop:timeline.samplingStop, edgeBalance }
             };
-            finalizeShuffleSuccess(bestAssign, finalScore);
-            if (!sameScores) showAlert('必須ルールを満たす配置です。採点の照合結果に差があったため、改善探索前の候補を表示しています。','warning');
+            finalizeShuffleSuccess(bestAssign, finalScore, scoringStatus);
             published = true;
         } catch (error) {
             console.error(error);

@@ -133,7 +133,7 @@
         if (tabId === 'tab-main' && isRoster() && !options?.skipRosterDirtyPrompt && paste.value.trim()) {
             // No silent discard or implicit save of unreviewed pasted text.
             showPaste();
-            showFormNotice('貼り付けが未反映です。「編集表に反映」で進むか、「クリア」で貼り付けを取り消してください。','warning');
+            showFormNotice('貼り付けを確認するか、「クリア」で取り消してください。','warning');
             byId('btn-roster-import').focus({preventScroll:true});
             byId('roster-alert').scrollIntoView({block:'nearest'});
             return;
@@ -432,7 +432,7 @@
         byId('btn-roster-apply').hidden = Boolean(text || pendingName);
         byId('btn-continue-draft').hidden = raw || !(text || pendingName);
         if (text || pendingName) label('btn-continue-draft',text?'ClipboardPaste':'Pencil',text?'貼り付けを確認':'クラス名を確認');
-        if (text) badge('roster-state','編集表に未反映','pending');
+        if (text) badge('roster-state','確認待ち','pending');
         else if (invalidRule) badge('roster-state','全体ルールを確認','error');
         else if (pendingName) badge('roster-state','クラス名が未保存','warning');
         else if (dirty) badge('roster-state','座席表に未反映','warning');
