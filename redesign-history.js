@@ -73,7 +73,7 @@
 
     function describe(entry) {
         const {cols, rows} = getHistoryDimensions(entry);
-        const method = entry.isCheckerboard ? '市松' : entry.seed != null ? 'シャッフル' : '';
+        const method = entry.numberOrder === true ? '番号順' : entry.isCheckerboard ? '市松' : entry.seed != null ? 'シャッフル' : '';
         return [entry.memo, method !== entry.memo ? method : '', entry.manuallyModified ? '手直し済み' : '',
             entry.date, cols + '列×' + rows + '行'].filter(Boolean).join(' ・ ');
     }

@@ -88,6 +88,7 @@
                 <span class="b-order-figure" id="b-order-actual" aria-hidden="true"></span>
             </div>
         </div>
+        <p class="b-order-note">番号順では、固定席・NGなどの配置条件や優先ルールは適用しません。</p>
         <div class="b-sort-actions">
             <button class="btn btn-outline" onclick="closeSortModal()">キャンセル</button>
             <button class="btn" onclick="executeSort()">この順で並べる</button>
@@ -556,7 +557,7 @@
                     ・<code>@1A(a1,b5)</code> (1Aで始まる番号をa1/b5のどちらか等)<br>
                     ・<code>NG(01,02)</code>（前後・左右・斜めの隣接を禁止。1行に1組）<br>
                     ・<code>NG(1*,2*)</code>（1で始まる番号と2で始まる番号を離す）<br>
-                    ※備考欄（@指定）・全体ルール・市松はすべて必須ルールです。競合時は配置できません。<br>
+                    ※シャッフル・市松では、備考欄と全体ルールは必須です。番号順には適用しません。<br>
                     ※机ペア相手（<span id="desk-pair-label">a-b / c-d / e-f</span>）の重複回避は、配置調整時の優先ルールで扱います。
                 </div>
             </details>
@@ -704,7 +705,7 @@
                 <b>個別NG</b>: <code>NG(1205)</code> (1205番の生徒を8近傍に配置しない。座席指定との併用可)<br>
                 <div style="margin-top:8px; padding:8px; background:#fff; border:1px dashed #ccc; border-radius: 4px;">
                     <b style="color:#2980b9;">注意:</b><br>
-                    <span style="color:#555;">備考欄（@指定・個別NG）・全体ルール・市松は必須ルールです。全体ルールのNGでは <code>*</code> を使ったグループ指定もできます。机ペア相手の重複は優先ルールとして少なくなります。</span>
+                    <span style="color:#555;">シャッフル・市松では、備考欄（@指定・個別NG）と全体ルールは必須です。全体ルールのNGでは <code>*</code> を使ったグループ指定もできます。机ペア相手の重複は優先ルールとして少なくなります。</span>
                 </div>
             </details>
             <details class="technical-note">
@@ -921,12 +922,12 @@
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" onclick="closeSeatSizeModal()">キャンセル</button><button type="button" class="btn" id="seat-size-apply" onclick="applySeatResize()">変更する</button></div>
 </dialog>
 <script src="redesign-roster.js?v=20261218-roster4"></script>
-<script src="app.js?v=20261222-history2" data-grid="redesign"></script>
+<script src="app.js?v=20261222-numberorder1" data-grid="redesign"></script>
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
 <script src="redesign-storage.js?v=20261222-data1"></script>
-<script src="redesign.js?v=20261222-firstuse2"></script>
-<script src="redesign-print.js?v=20261221-gapview1"></script>
+<script src="redesign.js?v=20261222-numberorder1"></script>
+<script src="redesign-print.js?v=20261222-numberorder1"></script>
 <script src="redesign-print-contrast.js?v=20261218-paper1"></script>
 <script src="redesign-paper.js?v=20261218-desk2"></script>
 <script src="redesign-shuffle-score.js?v=20261216-grid1"></script>
@@ -935,7 +936,7 @@
 <script src="redesign-shuffle.js?v=20261222-firstuse2"></script>
 <script src="redesign-order-preview.js?v=20261217-order3"></script>
 <script src="redesign-arrangement-dialogs.js?v=20261217-first-use1"></script>
-<script src="redesign-history.js?v=20261222-history2"></script>
+<script src="redesign-history.js?v=20261222-numberorder1"></script>
 </body>
 </html>
 <!-- SVG symbol notices:

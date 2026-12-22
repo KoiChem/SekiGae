@@ -41,13 +41,13 @@ test('aggregate matches are distinct, symmetric, normalized and additive to pers
     assert.equal(s.run("validateRosterSaveConstraints(currentStudents,'').field"), 'flags');
 });
 
-test('legacy invalid rules cannot bypass validation via sorting, checkerboard, shuffle or commit', async () => {
+test('legacy invalid rules block checkerboard, shuffle and non-numbered commit, not number order', async () => {
     const s = setup();
     s.run(`document.getElementById('overall-rules').value='NG(01,9*)';
         let alertText=''; showAlert=t=>alertText=t;hideAlert=()=>alertText='';
         previewAssignment=seatAssignment.slice();`);
-    assert.equal(s.context.validateForSort(), false);
-    assert.equal(s.context.validateSortAssignment(s.run('seatAssignment')), false);
+    assert.equal(s.context.validateForSort(), true);
+    assert.equal(s.context.validatePlacementRulesForAssignment(s.run('seatAssignment')), false);
     s.context.openCheckerboardPatternModalImpl();
     assert.match(s.run('alertText'), /9\*/);
     await s.context.prepareShuffle(false, {skipEdgeGuard:true});

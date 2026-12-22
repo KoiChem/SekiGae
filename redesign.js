@@ -720,7 +720,9 @@
         const shortage = count - seats;
         const invalid = getRosterRuleError();
         const naming = pendingRosterInputs().length;
-        const problem = !count || shortage > 0 || invalid || naming;
+        const orderProblem = getNumberOrderInputError();
+        const strictProblem = !count || shortage > 0 || invalid || naming;
+        const problem = isNumberOrderBoard() ? orderProblem : strictProblem;
         const integrity = placed ? getAssignmentIntegrityError() : '';
         const previewing = Boolean(previewAssignment);
         const state = previewing ? 'draft' : placed ? 'confirmed' : 'setup';
@@ -762,7 +764,9 @@
             pendingHistoryShuffleMeta.manuallyModified && '手直しあり'].filter(Boolean).join('・') : '未確定';
         set('candidate-ordinal', details);
         const blocked = Boolean(problem);
-        for (const button of byId('arrange-methods').querySelectorAll('button')) button.disabled = blocked;
+        for (const button of byId('arrange-methods').querySelectorAll('button')) {
+            button.disabled = Boolean(button.id === 'btn-number-order' ? orderProblem : strictProblem);
+        }
         byId('btn-shuffle').classList.toggle('b-primary', !secondary && !blocked);
         byId('board-foot').hidden = state !== 'confirmed' && !blocked && !integrity;
         byId('btn-trial-print').hidden = !previewing;

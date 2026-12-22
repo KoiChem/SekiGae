@@ -25,18 +25,10 @@
     const action = (name, label, value = '') =>
         icon(name) + label + `<span>${value}</span>` + icon('ChevronRight', 15);
 
-    // 番号順の案だけは、整列後に追加された必須条件を「座席を確定」と同じく再検査。
-    // 手動で了承した例外や、有効な案の試し刷りには追加の制約をかけない。
     const originalPrintError = getPrintError;
-    getPrintError = function () {
-        const error = originalPrintError();
-        if (error) return error.replace('「名簿管理」でクラス名を保存','「クラス管理」でクラス名を保存')
-            .replaceAll('「名簿管理」','「名簿」').replaceAll('「座席表・設定」','「座席表」');
-        if (previewAssignment && previewAssignment === sortPreview && !validateSortAssignment(previewAssignment)) {
-            return '番号順の配置が必須ルールを満たしません。配置し直してから印刷してください。';
-        }
-        return '';
-    };
+    getPrintError = () => originalPrintError()
+        .replace('「名簿管理」でクラス名を保存','「クラス管理」でクラス名を保存')
+        .replaceAll('「名簿管理」','「名簿」').replaceAll('「座席表・設定」','「座席表」');
 
     // 番号コピーは選択した履歴を優先する従来仕様。紙面とPDF名は現在の配置だけを表す。
     const historyMemo = getSelectedHistoryMemoForDesk;

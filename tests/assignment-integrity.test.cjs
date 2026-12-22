@@ -71,17 +71,18 @@ test('spare active seats and deliberate teacher overrides are not placement erro
     assert.equal(s.context.getAssignmentIntegrityError(), '');
 });
 
-test('roster remap cannot bypass a sorted preview’s mandatory-rule recheck', () => {
+test('roster remap preserves number-order provenance without enforcing placement rules', () => {
     const s = board();
     s.run(`
         sortPreview = previewAssignment;
         syncConstraintsBaselineFromPersisted = clearRosterUndoHistory = setRosterDeleteMode = () => {};
-        validateSortAssignment = () => false;
+        document.getElementById('overall-rules').value = 'NG(S1,S2)';
         finishRosterCommitFromTable(currentStudents.map(student=>({...student})));
     `);
     s.context.commitSeats();
-    assert.equal(s.run('histories.length'), 0);
-    assert.match(s.run('message'), /必須ルール/);
+    assert.equal(s.run('histories.length'), 1);
+    assert.equal(s.run('histories[0].numberOrder'), true);
+    assert.equal(s.run('histories[0].assignment[0].id'), 'S1');
 });
 
 test('a disabled seat cannot receive a swap; old hidden occupants can be reactivated without duplication', () => {

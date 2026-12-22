@@ -32,7 +32,7 @@ print(json.dumps([len(pages), round(float(box.width)), round(float(box.height)),
         page.on('pageerror', e => errors.push(e.message));
         await page.route('**/*', route => {
             const u = new URL(route.request().url());
-            if (u.host !== 'print.test' || !/^\/(?:redesign(?:-[a-z]+)*\.(?:html|js|css)|app\.js|styles\.css)$/.test(u.pathname)) return route.abort();
+            if (u.host !== 'print.test' || !/^\/[\w.-]+\.(?:html|js|css)$/.test(u.pathname)) return route.abort();
             return route.fulfill({ path: path.join(__dirname, '..', u.pathname) });
         });
         const go = selector => page.locator(selector).click();
@@ -97,23 +97,28 @@ print(json.dumps([len(pages), round(float(box.width)), round(float(box.height)),
         }
         await esc();
 
-        // New NG after sorting must block the app preview AND native direct printing.
+        // A new NG after sorting does not alter the number preview or the native PDF.
         await page.evaluate(() => {
             document.getElementById('overall-rules').value = 'NG(S01,S02)';
             finishRosterCommitFromTable(buildTempStudentsFromRosterTable());
         });
-        assert.equal(await page.evaluate(() => validateSortAssignment(previewAssignment)), false);
+        assert.deepEqual(await page.evaluate(() => [validatePlacementRulesForAssignment(previewAssignment), getPrintError()]), [false, '']);
         await go('#btn-open-print');
-        assert.match(await page.locator('#app-dialog-message').innerText(), /必須ルール/);
-        await go('#app-dialog-ok');
+        await sheet('landscape');
+        await esc();
+        await sheet('landscape');
+
+        // A missing pupil is a data error, not a rule: native PDF must be blocked.
+        await page.evaluate(() => { window.omittedPupil = previewAssignment[0]; previewAssignment[0] = null; });
         const blocked = await pdf(page);
         assert.match(blocked, /印刷を中止/);
         assert.doesNotMatch(blocked, /S\d{2}|架空/);
+        await page.evaluate(() => { previewAssignment[0] = window.omittedPupil; });
 
         // An explicitly acknowledged manual exception remains printable.
         await page.evaluate(() => { cancelPreview(); requestSeatDrop(38, 1); });
         await go('#swap-confirm-proceed-btn');
-        assert.deepEqual(await page.evaluate(() => [validateSortAssignment(previewAssignment), getPrintError()]), [false, '']);
+        assert.deepEqual(await page.evaluate(() => [validatePlacementRulesForAssignment(previewAssignment), getPrintError()]), [false, '']);
         await go('#btn-trial-print');
         await sheet();
         await esc();

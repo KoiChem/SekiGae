@@ -1223,7 +1223,7 @@ let appData = { classes: [{ id: 'class_default', name: '新しいクラス' }], 
 let currentStudents = [], inactiveSeats = new Set(), seatAssignment = new Array(TOTAL_SEATS).fill(null), previewAssignment = null, histories = [];
 /** 名簿タブ：全体ルール・備考の未保存検知用（load / 保存直後に同期） */
 let constraintsBaselineRulesRaw = '';
-let rosterBaselineForPrint = '';
+let rosterBaselineForPrint = '', rosterIdentityBaselineForPrint = '';
 let constraintsBaselineFlagsJson = '{}';
 let isStudentView = false, isCalculating = false;
 let fairFB = DEFAULT_FAIR_FB, fairWin = DEFAULT_FAIR_WIN, fairCor = DEFAULT_FAIR_COR, fairPair = DEFAULT_FAIR_PAIR, fairSeat = DEFAULT_FAIR_SEAT, fairSeatNear = DEFAULT_FAIR_SEAT_NEAR;
@@ -2340,12 +2340,14 @@ function sampleRowSizesByKey(contentSelector) {
 }
 
 // innerText は非表示タブと表示中で改行の扱いが異なる。編集セル自体を比較する。
-function rosterSnapshotForPrint() {
-    return JSON.stringify(Array.from(document.querySelectorAll('#students-table tbody td[contenteditable="true"]'), cell => cell.innerHTML));
+function rosterSnapshotForPrint(withConditions = true) {
+    const selector = '#students-table tbody td[contenteditable="true"]' + (withConditions ? '' : ':not(.roster-flags-cell)');
+    return JSON.stringify(Array.from(document.querySelectorAll(selector), cell => cell.innerHTML));
 }
 
 function syncConstraintsBaselineFromPersisted() {
     rosterBaselineForPrint = rosterSnapshotForPrint();
+    rosterIdentityBaselineForPrint = rosterSnapshotForPrint(false);
     const rulesEl = document.getElementById('overall-rules');
     constraintsBaselineRulesRaw = rulesEl ? String(rulesEl.value) : '';
     const flagsMap = {};
@@ -2478,7 +2480,8 @@ function normalizeRosterId(id) {
     return String(id ?? '').trim().toLowerCase();
 }
 
-function validateRosterSaveConstraints(tempStudents, rulesText) {
+// Structural identity is required by every arrangement. Placement preferences are method-specific.
+function validateRosterIdentity(tempStudents) {
     const ids = new Set();
     for (const [studentIndex, student] of tempStudents.entries()) {
         const id = normalizeRosterId(student.id);
@@ -2486,6 +2489,13 @@ function validateRosterSaveConstraints(tempStudents, rulesText) {
         if (ids.has(id)) return { ok: false, field: 'id', studentIndex, html: `番号「${student.id}」が重複しています。` };
         ids.add(id);
     }
+    return { ok: true, ids };
+}
+
+function validateRosterSaveConstraints(tempStudents, rulesText) {
+    const identity = validateRosterIdentity(tempStudents);
+    if (!identity.ok) return identity;
+    const { ids } = identity;
     const parsedRuleSet = parseOverallRulesText(rulesText, tempStudents);
     if (parsedRuleSet.errors.length > 0) {
         return { ok: false, field: 'overall-rules', html: `全体ルールのエラー：<br>${parsedRuleSet.errors.join('<br>')}` };
@@ -3002,13 +3012,19 @@ function finishRosterCommitFromTable(tempStudents) {
     const remapAssignment = createRosterSeatRemapper(currentStudents, tempStudents);
     const hadPlacement = Boolean(previewAssignment) || seatAssignment.some(Boolean);
     const assignment = remapAssignment(seatAssignment);
-    if (!saveCurrentClassData({ students: tempStudents, assignment })) return false;
+    // A saved rule/name edit does not change the numeric route; a roster ID change may.
+    const previousIds = currentStudents.map(s => s.id).sort();
+    const nextIds = tempStudents.map(s => s.id).sort();
+    const sameRoster = previousIds.length === nextIds.length && previousIds.every((id,i) => id === nextIds[i]);
+    const stillNumbered = sameRoster && committedNumberOrder;
+    if (!saveCurrentClassData({ students: tempStudents, assignment, numberOrder: stillNumbered || undefined })) return false;
+    committedNumberOrder = stillNumbered;
     currentStudents = tempStudents;
     seatAssignment = assignment;
     if (previewAssignment) {
         const wasSortPreview = previewAssignment === sortPreview;
         previewAssignment = remapAssignment(previewAssignment);
-        if (wasSortPreview) sortPreview = previewAssignment;
+        if (wasSortPreview) sortPreview = sameRoster ? previewAssignment : null;
     }
     if (hadPlacement) refreshAssignmentNotice();
     syncConstraintsBaselineFromPersisted();
@@ -3156,6 +3172,9 @@ function switchTab(tabId, ev, navOpts) {
     if (!navOpts.skipRosterDirtyPrompt && tabId === 'tab-main') {
         const studentsTab = document.getElementById('tab-students');
         if (studentsTab && studentsTab.classList.contains('active')) {
+            // Do not re-save or revalidate unchanged legacy rules merely to revisit the board.
+            // Applying new roster/rule edits still goes through the usual strict form validation.
+            if (!rosterHasPendingEdits() && getRosterRuleError()) { applyTabSwitch(); return; }
             commitRosterFromTableToStoredState(ok => {
                 if (ok) applyTabSwitch();
             });
@@ -3680,13 +3699,14 @@ function getPrintError() {
     if (document.getElementById('class-name-input').value.trim() !== getCurrentClassName().trim()) {
         return '「名簿管理」でクラス名を保存してから印刷してください。';
     }
+    const numbered = isNumberOrderBoard();
     const rules = document.getElementById('overall-rules').value;
-    if (rosterHasPendingEdits()) {
+    if (numbered ? rosterSnapshotForPrint(false) !== rosterIdentityBaselineForPrint : rosterHasPendingEdits()) {
         return '名簿または全体ルールに未反映の変更があります。「座席表・設定」に切り替えて変更を確認・保存してから印刷してください。';
     }
     const error = getAssignmentIntegrityError();
     if (error) return error;
-    if (!validateRosterSaveConstraints(currentStudents, rules.trim()).ok) {
+    if (!numbered && !validateRosterSaveConstraints(currentStudents, rules.trim()).ok) {
         return '「名簿管理」で入力を見直し、「座席表・設定」に切り替えて確認してから印刷してください。';
     }
     // 古い履歴に同じ番号の別人や旧氏名がある場合、印刷側だけで名簿を置き換えない。
@@ -4538,6 +4558,7 @@ async function resetPlacement() {
     }
     clearManualSwapUndoStack();
     seatAssignment = new Array(TOTAL_SEATS).fill(null);
+    committedNumberOrder = false;
     renderAssignments(); showAlert("配置をクリアしました。（空席設定は保持されています）", "info");
 }
 
@@ -4552,6 +4573,7 @@ function addRowToTable(data = {id:'', name:'', kana:'', gender:'', attr1:'', att
         td.contentEditable = "true";
         td.innerText = data[k] || '';
         if (k === 'flags') {
+            td.classList.add('roster-flags-cell');
             td.addEventListener('input', () => validateFlagsCell(td));
             td.addEventListener('blur', () => validateFlagsCell(td));
         }
@@ -4768,6 +4790,8 @@ function handleSeatClick(index) {
     if (previewAssignment && !previewInactiveSeatsBackup) previewInactiveSeatsBackup = new Set(inactiveSeats);
     if (inactiveSeats.has(index)) inactiveSeats.delete(index);
     else inactiveSeats.add(index);
+    if (previewAssignment) sortPreview = null;
+    else committedNumberOrder = false;
     invalidateManualSwapEvalCache();
     const saved = pendingHistoryShuffleMeta ? markPendingShuffleAsManuallyModified() : saveCurrentClassData();
     updateCounters();
@@ -4919,8 +4943,6 @@ function updateNgRuleStatus(students) {
 function openSortModal() {
     hideAlert();
     if (!validateForSort()) return;
-    const activeCount = TOTAL_SEATS - inactiveSeats.size;
-    if (currentStudents.length > activeCount) return showAlert(`エラー：生徒数（${currentStudents.length}）が有効座席（${activeCount}）を上回っています。`);
     document.getElementById('sort-modal-overlay').style.display = 'flex'; updateSortHighlight();
 }
 
@@ -4937,16 +4959,32 @@ function updateSortHighlight() {
     if (seat) seat.classList.add('start-highlight');
 }
 
+function getNumberOrderInputError() {
+    // Before the first roster render there is no editing baseline (e.g. initial setup).
+    if (rosterIdentityBaselineForPrint && (pendingRosterInputs().length || rosterSnapshotForPrint(false) !== rosterIdentityBaselineForPrint)) {
+        return '「名簿」で未保存の入力を確認してください。';
+    }
+    if (!currentStudents.length) return '名簿が空です。名簿から入力してください。';
+    const identity = validateRosterIdentity(currentStudents);
+    if (!identity.ok) return identity.html;
+    if ([...inactiveSeats].some(i => !Number.isInteger(i) || i < 0 || i >= TOTAL_SEATS)) return '座席数と使わない席の範囲を確認してください。';
+    const activeCount = TOTAL_SEATS - inactiveSeats.size;
+    return currentStudents.length > activeCount ? `生徒数（${currentStudents.length}）が有効座席（${activeCount}）を上回っています。` : '';
+}
+
 function validateForSort() {
-    if (currentStudents.length === 0) { showAlert('名簿が空です。名簿管理タブから入力してください。'); return false; }
-    const error = getRosterRuleError();
+    const error = getNumberOrderInputError();
     if (error) { showAlert(error); return false; }
     return true;
 }
 
-let sortPreview = null;
+let sortPreview = null, committedNumberOrder = false;
+function isNumberOrderBoard() {
+    return previewAssignment ? previewAssignment === sortPreview && !pendingHistoryShuffleMeta : committedNumberOrder;
+}
 
-function validateSortAssignment(assignment) {
+// Recheck stale SHUFFLE candidates against current placement conditions. Number order never calls this.
+function validatePlacementRulesForAssignment(assignment) {
     const rules = document.getElementById('overall-rules').value.trim();
     if (getRosterRuleError()) return false;
     const parsed = parseOverallRulesText(rules);
@@ -4986,6 +5024,7 @@ function numberOrderRoute(colsCount, rowsCount, disabled, startPos, dir, pattern
 
 function executeSort() {
     closeSortModal(); hideAlert();
+    if (!validateForSort()) return;
     clearManualMoveSelection({ render: false, hideMessage: false });
     const startPos = getCheckedRadioValue('sort-start');
     const dir = getCheckedRadioValue('sort-dir');
@@ -4996,10 +5035,8 @@ function executeSort() {
     const tempAssign = new Array(TOTAL_SEATS).fill(null);
     for (let i = 0; i < sortedStudents.length; i++) tempAssign[validScanOrder[i]] = sortedStudents[i];
 
-    if (!validateSortAssignment(tempAssign)) {
-        showAlert('番号順の配置は必須ルールを満たしません。固定席・行列指定・NGを確認するか、シャッフル／市松を使ってください。');
-        return;
-    }
+    const error = getAssignmentIntegrityError(tempAssign);
+    if (error) return showAlert(error);
     previewAssignment = tempAssign;
     sortPreview = tempAssign;
     clearPendingHistoryShuffleMeta();
@@ -6981,9 +7018,11 @@ function renderAssignments() {
     const currentData = cfg.currentData;
     const rulesEl = document.getElementById('overall-rules');
     const rulesText = rulesEl?.value || '';
-    const parsedOverallRules = parseOverallRulesText(rulesText, currentStudents);
-    updateBoardStatus(parsedOverallRules.errors.length > 0);
-    const ngMap = buildNgPairsMap(currentStudents, rulesText, parsedOverallRules);
+    // Pins and magnets show applied conditions, not rules that the number-order method skipped.
+    const numbered = isNumberOrderBoard();
+    const parsedOverallRules = numbered ? null : parseOverallRulesText(rulesText, currentStudents);
+    updateBoardStatus(Boolean(parsedOverallRules?.errors.length));
+    const ngMap = numbered ? null : buildNgPairsMap(currentStudents, rulesText, parsedOverallRules);
     const previewPointDetails = getPreviewPointDetails();
     syncShuffleCandidateControls();
     const previewLegend = document.getElementById('preview-points-legend');
@@ -7129,7 +7168,7 @@ function getAssignmentIntegrityError(assignment = previewAssignment || seatAssig
     const missing = rosterIds.size - placed.size;
     if (missing) return `未配置の生徒が${missing}名います（${placed.size}/${rosterIds.size}名配置済み）。有効座席数を確認し、${REDESIGN_GRID ? '番号順' : '整列'}またはシャッフルで配置し直してください。`;
     if (assignment === previewAssignment && pendingHistoryShuffleMeta &&
-        previewMandatoryRuleKey !== getMandatoryRuleKey() && !validateSortAssignment(assignment)) {
+        previewMandatoryRuleKey !== getMandatoryRuleKey() && !validatePlacementRulesForAssignment(assignment)) {
         return '必須ルールの変更により、この候補は使用できません。現在の条件で配置し直してください。';
     }
     return '';
@@ -7145,11 +7184,9 @@ function commitSeats() {
     if (!previewAssignment) return;
     const error = getAssignmentIntegrityError(previewAssignment);
     if (error) return showAlert(error);
-    const ruleError = getRosterRuleError();
-    if (ruleError) return showAlert(ruleError);
-    if (previewAssignment === sortPreview && !validateSortAssignment(previewAssignment)) {
-        return showAlert('番号順の配置が必須ルールを満たしません。配置内容を確認してください。');
-    }
+    const numbered = isNumberOrderBoard();
+    const inputError = numbered ? getNumberOrderInputError() : getRosterRuleError();
+    if (inputError) return showAlert(inputError);
 
     const fromKeyboard = document.activeElement?.id === 'btn-commit' && document.activeElement.matches(':focus-visible');
     const assignment = [...previewAssignment];
@@ -7168,10 +7205,10 @@ function commitSeats() {
         assignment: [...assignment],
         memo,
         inactiveSeats: Array.from(inactiveSeats),
-        ...shuffleMeta
+        ...shuffleMeta, ...(numbered ? { numberOrder: true } : {})
     };
     const nextHistories = [historyEntry, ...histories].slice(0, 20);
-    if (!saveCurrentClassData({ assignment, histories: nextHistories, inactiveSeats: historyEntry.inactiveSeats })) {
+    if (!saveCurrentClassData({ assignment, histories: nextHistories, inactiveSeats: historyEntry.inactiveSeats, numberOrder: numbered || undefined })) {
         if (candidate) Object.assign(candidate, previousCandidate);
         return;
     }
@@ -7179,6 +7216,7 @@ function commitSeats() {
     clearManualMoveSelection({ render: false, hideMessage: false });
     invalidateManualSwapEvalCache();
     seatAssignment = assignment;
+    committedNumberOrder = numbered;
     histories = nextHistories;
     previewAssignment = null;
     sortPreview = null;
@@ -8358,6 +8396,7 @@ function saveCurrentClassData(overrides = {}) {
         ...exportSoftScoreSettings(),
         ...exportEdgeSettings(),
         inactiveSeats: Array.from(persistedInactiveSeats), assignment: seatAssignment, histories: histories, shuffleCandidates: shuffleCandidates, colors: appearance.colors,
+        ...(committedNumberOrder ? { numberOrder: true } : {}),
         lastUsedShuffleSeed: lastUsedShuffleSeed,
         lastBackupAt: lastBackupAt,
         genderBorderData: appearance.genderBorderData,
@@ -8389,6 +8428,8 @@ function loadCurrentClassData() {
     }
 
     previewAssignment = null;
+    sortPreview = null;
+    committedNumberOrder = false;
     previewInactiveSeatsBackup = null;
     clearPendingHistoryShuffleMeta();
     pendingHistoryMemoOnCommit = null;
@@ -8421,6 +8462,7 @@ function loadCurrentClassData() {
             importEdgeSettings(data);
             syncClassScopedControlsFromGlobals();
             inactiveSeats = new Set(data.inactiveSeats || []); seatAssignment = data.assignment || new Array(TOTAL_SEATS).fill(null);
+            committedNumberOrder = data.numberOrder === true;
             printInactiveMode = data.printInactiveMode === 'frame' ? 'frame' : 'hide';
             printSeatGaps = normalizePrintSeatGaps(data.printSeatGaps);
             lastUsedShuffleSeed = coerceStoredShuffleSeed(data.lastUsedShuffleSeed);
@@ -8431,6 +8473,7 @@ function loadCurrentClassData() {
                 date: h.date || '',
                 assignment: h.assignment || [],
                 memo: h.memo || '',
+                ...(h.numberOrder === true ? { numberOrder: true } : {}),
                 inactiveSeats: Array.isArray(h.inactiveSeats) ? h.inactiveSeats : undefined,
                 seed: coerceStoredShuffleSeed(h.seed),
                 seedSource: h.seedSource === 'specified' || h.seedSource === 'automatic' ? h.seedSource : undefined,
@@ -8446,6 +8489,7 @@ function loadCurrentClassData() {
         }
     }
     if (!data || classReadFailed) {
+        committedNumberOrder = false;
         setGridDimensions(6, 7); initGrid();
         currentStudents = []; inactiveSeats.clear(); seatAssignment = new Array(TOTAL_SEATS).fill(null); histories = []; shuffleCandidates = [];
         printInactiveMode = 'hide';
@@ -8565,7 +8609,7 @@ function applyHistorySelectionToBoard() {
     const dimensions = getHistoryDimensions(history);
     const gaps = normalizePrintSeatGaps(printSeatGaps, dimensions.cols, dimensions.rows);
     if (!saveCurrentClassData({ ...dimensions, assignment: history.assignment, inactiveSeats: history.inactiveSeats || [],
-        printSeatGaps: gaps, shuffleCandidates: [] })) {
+        printSeatGaps: gaps, shuffleCandidates: [], numberOrder: history.numberOrder === true || undefined })) {
         sel.value = sel.dataset.appliedValue || '';
         return false;
     }
@@ -8577,6 +8621,7 @@ function applyHistorySelectionToBoard() {
     shuffleCandidates = [];
     initGrid(); updateSeatSizeButton();
     seatAssignment = [...history.assignment];
+    committedNumberOrder = history.numberOrder === true;
     previewAssignment = null;
     previewInactiveSeatsBackup = null;
     pendingHistoryMemoOnCommit = null;
@@ -9449,7 +9494,7 @@ async function applySeatResize() {
         if (messages.length && !(await appConfirm(messages.join('\n'),plan.clearPlacement ? '配置をクリアして変更' : '破棄して変更'))) return false;
         const gaps = normalizePrintSeatGaps(printSeatGaps, cols, rows);
         if (!saveCurrentClassData({ cols, rows, assignment: plan.assignment,
-            inactiveSeats: [...plan.inactiveSeats], shuffleCandidates: [], printSeatGaps: gaps })) {
+            inactiveSeats: [...plan.inactiveSeats], shuffleCandidates: [], printSeatGaps: gaps, numberOrder: undefined })) {
             const error = document.getElementById('seat-size-error');
             error.textContent = '保存できませんでした。ブラウザの設定や空き容量を確認してください。';
             error.hidden = false;
@@ -9458,7 +9503,7 @@ async function applySeatResize() {
         clearManualMoveSelection({render:false,hideMessage:false});invalidateManualSwapEvalCache();
         previewAssignment=null;previewInactiveSeatsBackup=null;clearPendingHistoryShuffleMeta();pendingHistoryMemoOnCommit=null;
         clearManualSwapUndoStack();currentExceptions.clear();shuffleCandidates=[];lastShuffleLog=null;
-        setGridDimensions(cols,rows);seatAssignment=plan.assignment;inactiveSeats=plan.inactiveSeats;
+        setGridDimensions(cols,rows);seatAssignment=plan.assignment;inactiveSeats=plan.inactiveSeats;committedNumberOrder=false;
         printSeatGaps=gaps;initGrid();setActionButtons(false,false);updateCounters();updateSeatSizeButton();
         updateHistorySelect();
         const historySelect=document.getElementById('history-select');historySelect.value='';historySelect.dataset.appliedValue='';
