@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>SekiGae｜席替え</title>
-<link rel="stylesheet" href="styles.css?v=20261215-rules-flow">
+<link rel="stylesheet" href="styles.css?v=20261225-seat-track1">
 <link rel="stylesheet" href="redesign-storage.css?v=20261222-data1">
 <link rel="stylesheet" href="redesign.css?v=20261221-edgebalance1">
 <link rel="stylesheet" href="redesign-print.css?v=20261221-gapview2">
@@ -280,28 +280,51 @@
     </div>
 </div>
 
-<dialog id="seat-track-modal" class="modal-overlay" onclick="if(event.target === this) closeSeatTrackModal()" aria-label="座席追跡">
+<dialog id="seat-track-modal" class="modal-overlay no-print" onclick="if(event.target === this) closeSeatTrackModal()" aria-labelledby="seat-track-title">
     <div class="modal-content seat-track-modal-content">
-        <h2 style="border:none; font-size:1.15em; color: #2c3e50; margin-bottom: 8px;">座席追跡</h2>
-        <div class="seat-track-head">
-            <div><b>氏名:</b> <span id="seat-track-name"></span></div>
-            <div id="seat-track-points" class="seat-track-points" hidden></div>
-            <div class="seat-track-constraints-title"><b>必須ルール</b></div>
-            <div id="seat-track-constraints" class="seat-track-constraints"></div>
-        </div>
-        <div class="seat-track-grid-wrap">
-            <div id="seat-track-main-stack" class="seat-track-main-stack seat-track-stack--teacher">
-                <div class="track-mini-desk">教卓</div>
-                <div id="seat-track-grid" class="seat-track-grid"></div>
+        <header class="seat-track-header">
+            <div class="seat-track-header-copy">
+                <h2 id="seat-track-title">座席追跡</h2>
+                <div class="seat-track-person">
+                    <strong id="seat-track-name"></strong>
+                    <span id="seat-track-id" class="seat-track-id"></span>
+                    <span id="seat-track-source" class="seat-track-source"></span>
+                </div>
             </div>
-            <div class="seat-track-note">※数字は過去履歴のみ（1=最直近過去）。同一マス複数回は最小番号を表示。</div>
-        </div>
-        <div class="seat-track-pairs-wrap">
-            <h3 style="margin: 8px 0;">ペア相手（今回 + 過去履歴）</h3>
-            <ul id="seat-track-pairs" class="seat-track-pairs"></ul>
-        </div>
-        <div style="margin-top: 14px;">
-            <button class="btn btn-outline" onclick="closeSeatTrackModal()">閉じる</button>
+            <button type="button" id="btn-seat-track-close" class="seat-track-close" onclick="closeSeatTrackModal()" aria-label="座席追跡を閉じる" title="閉じる"><svg aria-hidden="true" focusable="false" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
+        </header>
+        <div class="seat-track-layout">
+            <section class="seat-track-map">
+                <div class="seat-track-map-title"><h3>過去の座席</h3><span id="seat-track-view" class="seat-track-view"></span></div>
+                <div class="seat-track-grid-wrap">
+                    <div id="seat-track-main-stack" class="seat-track-main-stack seat-track-stack--teacher">
+                        <div class="track-mini-desk">教卓</div>
+                        <div id="seat-track-grid" class="seat-track-grid" role="group" aria-label="座席追跡図"></div>
+                    </div>
+                </div>
+                <ul class="seat-track-legend" aria-label="座席追跡の凡例">
+                    <li><span class="track-key track-key-hit" aria-hidden="true">1</span>過去の席</li>
+                    <li><span class="track-key track-key-multi" aria-hidden="true">3</span>複数回座った席</li>
+                    <li><span class="track-key track-key-specified" aria-hidden="true"></span>指定範囲</li>
+                    <li><span class="track-key track-key-inactive" aria-hidden="true"></span>現在使わない席</li>
+                    <li><span class="track-key track-key-current" aria-hidden="true">今</span>今回の席</li>
+                    <li><span class="track-key-peer" aria-hidden="true">◆A</span>離して座る相手</li>
+                </ul>
+                <p class="seat-track-note">数字は何回前の席かを表示（同じ席は最も新しい回）。</p>
+                <p id="seat-track-other-layout" class="seat-track-note" hidden></p>
+            </section>
+            <aside class="seat-track-side" aria-label="現在の条件とペア履歴">
+                <div class="seat-track-head">
+                    <div id="seat-track-rule-mode" class="seat-track-rule-mode"></div>
+                    <p id="seat-track-rule-warning" class="seat-track-rule-warning" role="status" hidden></p>
+                    <div id="seat-track-constraints" class="seat-track-constraints"></div>
+                    <div id="seat-track-points" class="seat-track-points" hidden></div>
+                </div>
+                <section class="seat-track-pairs-wrap">
+                    <h3>ペア相手（今回＋過去履歴）</h3>
+                    <ul id="seat-track-pairs" class="seat-track-pairs" tabindex="0" aria-label="ペア相手の履歴"></ul>
+                </section>
+            </aside>
         </div>
     </div>
 </dialog>
@@ -922,7 +945,7 @@
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" onclick="closeSeatSizeModal()">キャンセル</button><button type="button" class="btn" id="seat-size-apply" onclick="applySeatResize()">変更する</button></div>
 </dialog>
 <script src="redesign-roster.js?v=20261218-roster4"></script>
-<script src="app.js?v=20261222-numberorder1" data-grid="redesign"></script>
+<script src="app.js?v=20261225-seat-track1" data-grid="redesign"></script>
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
 <script src="redesign-storage.js?v=20261222-data1"></script>

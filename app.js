@@ -1551,63 +1551,259 @@ function findPairPartnerName(assignment, studentId, dimensions = getGridDimensio
     return 'なし';
 }
 
-function buildSeatTrackHistoryMap(studentId) {
+function buildSeatTrackHistoryMap(studentId, list = getPairTrackHistoryList()) {
     const bySeat = new Map();
-    const capped = histories;
-    capped.forEach((h, idx) => {
-        if (!sameGridDimensions(h)) return;
-        const seatIdx = findSeatIndexByStudentId(h.assignment || [], studentId);
+    list.forEach((h, idx) => {
+        if (!sameGridDimensions(h) || !Array.isArray(h.assignment) || h.assignment.length !== TOTAL_SEATS) return;
+        const seatIdx = findSeatIndexByStudentId(h.assignment, studentId);
         if (seatIdx < 0) return;
         const arr = bySeat.get(seatIdx) || [];
-        arr.push(idx + 1); // 1 = 最直近過去履歴
+        arr.push(idx + 1); // Same numbering as the pair history, including skipped room sizes.
         bySeat.set(seatIdx, arr);
     });
     return bySeat;
 }
 
-function closeSeatTrackModal() {
-    const modal = document.getElementById('seat-track-modal');
-    if (modal) modal.close();
+// The marker also works for more than 26 NG peers (A ... Z, AA ...).
+function seatTrackBadgeName(index) {
+    let n = index + 1, badge = '';
+    while (n > 0) {
+        n--;
+        badge = String.fromCharCode(65 + (n % 26)) + badge;
+        n = Math.floor(n / 26);
+    }
+    return badge;
 }
 
-/** 座席追跡モーダル「制約ルール」欄：備考・NG隣接・全体@指定をまとめて HTML 化 */
-function buildSeatTrackConstraintsHtml(student, ngPeerIds) {
-    const rulesText = document.getElementById('overall-rules') ? document.getElementById('overall-rules').value.trim() : '';
-    const parsed = parseOverallRulesText(rulesText);
-    const sid = String(student.id ?? '');
-
-    let html = '';
-
-    const flags = (student.flags || '').trim();
-    html += `<div class="seat-track-c-block"><span class="seat-track-c-label">備考欄・個人指定</span>`;
-    html += `<div class="seat-track-c-val">${flags ? escapeHtml(flags).replace(/\n/g, '<br>') : '<span class="seat-track-c-muted">なし</span>'}</div></div>`;
-
-    html += `<div class="seat-track-c-block"><span class="seat-track-c-label">NG隣接禁止</span>`;
-    if (ngPeerIds.length === 0) {
-        html += `<div class="seat-track-c-val"><span class="seat-track-c-muted">該当なし</span></div></div>`;
-    } else {
-        const idToStudent = new Map(currentStudents.map(s => [s.id, s]));
-        const sorted = [...ngPeerIds].sort((a, b) => String(a).localeCompare(String(b), undefined, { numeric: true }));
-        const items = sorted.map(oid => {
-            const o = idToStudent.get(oid);
-            const label = o ? `${o.name || '（無氏名）'}（${oid}）` : String(oid);
-            return `<li>${escapeHtml(label)}</li>`;
-        }).join('');
-        html += `<ul class="seat-track-c-nglist">${items}</ul></div>`;
+function buildSeatTrackModel(seatIdx) {
+    const currentAssign = previewAssignment || seatAssignment;
+    const displayed = currentAssign[seatIdx];
+    if (!displayed) return null;
+    const studentId = displayed.id;
+    const rosterValid = validateRosterIdentity(currentStudents).ok;
+    const rosterById = new Map(currentStudents.map(student => [normalizeRosterId(student.id), student]));
+    // Use the current roster's flags, never the saved assignment/history object's old flags.
+    const student = rosterValid && rosterById.get(normalizeRosterId(studentId));
+    const currentRules = document.getElementById('overall-rules')?.value || '';
+    const lines = currentRules.split('\n');
+    const parsed = parseOverallRulesText(currentRules, rosterValid ? currentStudents : undefined);
+    const personal = parsePersonalRuleConstraints(student?.flags || '');
+    const placementRules = student
+        ? parsed.placementRules.filter(rule => studentIdMatchesPrefix(student.id, rule.prefix)) : [];
+    // Bad NG references do not prevent showing otherwise well-defined placement rules.
+    const badPlacement = parsed.errors.some(message => {
+        const line = Number(/^([0-9]+)行目:/.exec(message)?.[1]);
+        return !line || !normalizeStr(lines[line - 1]?.trim() || '').startsWith('ng(');
+    });
+    const specifiedSeats = [];
+    if (student && !badPlacement && placementRules.length) {
+        // This is the global @ zone, not a free/available seat or a valid swap.
+        // OR within one rule, AND between rules, exactly as calcAllowedSeatsForStudent.
+        specifiedSeats.push(...calcAllowedSeatsForStudent({
+            ...student, flags: '', appliedOverallRules: placementRules
+        }, false, null, inactiveSeats));
     }
+    const specifiedStatus = !student || badPlacement ? 'unknown'
+        : !placementRules.length ? 'none' : specifiedSeats.length ? 'matched' : 'empty';
+    const specifiedSet = new Set(specifiedSeats);
 
-    const sidLower = sid.toLowerCase();
-    const atLines = parsed.placementRules
-        .filter(r => r.prefix && sidLower.startsWith(String(r.prefix).toLowerCase()))
-        .map(r => r.rawFlag);
-    html += `<div class="seat-track-c-block"><span class="seat-track-c-label">全体ルール（@席・行・列など）</span>`;
-    if (atLines.length === 0) {
-        html += `<div class="seat-track-c-val"><span class="seat-track-c-muted">該当なし</span></div></div>`;
-    } else {
-        html += `<ul class="seat-track-c-atlist">${atLines.map(line => `<li><code>${escapeHtml(line)}</code></li>`).join('')}</ul></div>`;
+    const peers = [];
+    if (student) {
+        const ngMap = buildNgPairsMap(currentStudents, currentRules, parsed);
+        const known = [...(ngMap[student.id] || [])].sort((a,b) =>
+            String(a).localeCompare(String(b), undefined, {numeric:true}));
+        const positionById = new Map();
+        for (let i = 0; i < Math.min(currentAssign.length, TOTAL_SEATS); i++) {
+            const occupant = currentAssign[i];
+            if (!occupant) continue;
+            const id = normalizeRosterId(occupant.id);
+            if (positionById.has(id) || inactiveSeats.has(i)) positionById.set(id, -1);
+            else positionById.set(id, i);
+        }
+        known.forEach(id => {
+            const target = rosterById.get(normalizeRosterId(id));
+            if (!target) return;
+            const idx = positionById.get(normalizeRosterId(id));
+            const seatIndex = Number.isInteger(idx) && idx >= 0 ? idx : -1;
+            const status = seatIndex >= 0 ? 'placed' : idx === undefined ? 'unassigned' : 'unknown';
+            peers.push({id: target.id, name: target.name || '（氏名なし）', seatIndex, status,
+                adjacent: seatIndex >= 0 && isAdjacentIncludingDiagonal(seatIdx, seatIndex)});
+        });
+        // Keep broken references visible without inventing a seat or matching a past student.
+        const unresolved = new Map();
+        const addUnresolved = id => {
+            const key = normalizeRosterId(id);
+            if (key && !unresolved.has(key)) unresolved.set(key, String(id));
+        };
+        personal.ngIds.forEach(id => {
+            if (!rosterById.has(normalizeRosterId(id))) addUnresolved(id);
+        });
+        parsed.ngRules.forEach(targets => {
+            const regexes = targets.map(ngWildcardPatternToRegex);
+            for (let i = 0; i < 2; i++) {
+                if (regexes[i].test(normalizeRosterId(student.id)) &&
+                    !currentStudents.some(s => regexes[1-i].test(normalizeRosterId(s.id)))) {
+                    addUnresolved(targets[1-i]);
+                }
+            }
+        });
+        unresolved.forEach(id => peers.push({
+            id, name: '', seatIndex: -1, status: 'unknown', adjacent: false
+        }));
     }
+    peers.forEach((peer, i) => peer.badge = seatTrackBadgeName(i));
+    const peerAt = new Map(peers.filter(peer => peer.seatIndex >= 0).map(peer => [peer.seatIndex, peer]));
 
-    return html;
+    const historyList = getPairTrackHistoryList();
+    const historyBySeat = buildSeatTrackHistoryMap(studentId, historyList);
+    const otherLayouts = [];
+    const pairRows = [{ number:0, label:'今回', partner:findPairPartnerName(currentAssign, studentId), other:false }];
+    historyList.forEach((h, idx) => {
+        const dimensions = getHistoryDimensions(h);
+        const assignment = Array.isArray(h.assignment) ? h.assignment : [];
+        const present = findSeatIndexByStudentId(assignment, studentId) >= 0;
+        const other = !sameGridDimensions(h);
+        if (present && other) otherLayouts.push({number: idx+1, ...dimensions});
+        pairRows.push({number:idx+1, label:`${idx+1}回前`, other,
+            ...dimensions, partner:present ? findPairPartnerName(assignment, studentId, dimensions) : '記録なし'});
+    });
+    const cells = Array.from({length:TOTAL_SEATS}, (_, i) => ({
+        index:i, label:getSeatLabel(i), history:historyBySeat.get(i) || [],
+        specified:specifiedSet.has(i), inactive:inactiveSeats.has(i),
+        current:i === seatIdx, peer:peerAt.get(i) || null
+    }));
+    return {
+        name:student?.name || displayed.name || studentId || '（名称未設定）',
+        studentId, rosterKnown:Boolean(student), flags:student?.flags || '', source:previewAssignment ? 'preview' : 'current',
+        numberOrder:isNumberOrderBoard(), placementRules, specifiedStatus, specifiedSeats,
+        ruleWarning:!student || parsed.errors.length > 0 || personal.errors.length > 0 || peers.some(p => p.status === 'unknown'),
+        peers, pairRows, otherLayouts, cells
+    };
+}
+
+function closeSeatTrackModal() {
+    const modal = document.getElementById('seat-track-modal');
+    if (modal?.open) modal.close();
+}
+
+// User data is only ever inserted as text. These details are for this dialog, not a print layer.
+function seatTrackElement(tag, className, text) {
+    const element = document.createElement(tag);
+    if (className) element.className = className;
+    if (text !== undefined) element.textContent = text;
+    return element;
+}
+
+function fillSeatTrackConstraints(model, root) {
+    const placementStatus = {
+        none:'指定なし', matched:`${model.specifiedSeats.length}席`,
+        empty:'一致する有効席 0席', unknown:'指定を確認してください'
+    };
+    root.replaceChildren();
+    const block = seatTrackElement('section','seat-track-c-block');
+    const heading = seatTrackElement('h3','seat-track-c-label','全体ルールの指定');
+    heading.append(seatTrackElement('span',`seat-track-zone-status zone-${model.specifiedStatus}`,placementStatus[model.specifiedStatus]));
+    block.append(heading);
+    if (model.placementRules.length) {
+        const list = seatTrackElement('ul','seat-track-c-atlist');
+        const codes = seatTrackElement('div','seat-track-rule-codes');
+        model.placementRules.forEach(rule => {
+            const item = seatTrackElement('li');
+            const values = rule.values.map(v => rule.kind === 'seat' ? getSeatLabel(v) : rule.kind === 'row' ? v+1 : COLS_LABELS[v]);
+            item.append(seatTrackElement('span','seat-track-rule-chip',
+                `${{seat:'座席',row:'行',col:'列'}[rule.kind]}：${values.join('・')}`));
+            codes.append(seatTrackElement('code','seat-track-rule-raw',rule.rawFlag));
+            list.append(item);
+        });
+        const rawDetails = seatTrackElement('details','seat-track-rule-details');
+        rawDetails.append(seatTrackElement('summary','','ルールの記法'), codes);
+        block.append(list, rawDetails);
+    }
+    // Do not style these as transferable seats, because other students' conditions may restrict them.
+    root.append(block);
+
+    const ngBlock = seatTrackElement('section','seat-track-c-block seat-track-ng-block');
+    const knownCount = model.peers.filter(peer => peer.name).length;
+    const unknownCount = model.peers.length - knownCount;
+    ngBlock.append(seatTrackElement('h3','seat-track-c-label',
+        '離して座る相手' + (knownCount ? ' '+knownCount+'人' : '') + (unknownCount ? '（不明'+unknownCount+'件）' : '')));
+    if (model.peers.length) {
+        const list = seatTrackElement('ul','seat-track-c-nglist');
+        if (model.peers.length > 6) {list.tabIndex = 0;list.setAttribute('aria-label','離して座る相手の一覧');}
+        model.peers.forEach(peer => {
+            const row = seatTrackElement('li','seat-track-peer');
+            const badge = seatTrackElement('span','seat-track-peer-tag',`◆${peer.badge}`);
+            const name = seatTrackElement('span','seat-track-peer-name',peer.name ? `${peer.name}（${peer.id}）` : peer.id);
+            const place = seatTrackElement('span','seat-track-peer-position',
+                peer.status === 'placed' ? getSeatLabel(peer.seatIndex) : peer.status === 'unassigned' ? '未配置' : '不明');
+            row.append(badge,name,place);
+            if (peer.adjacent) {
+                row.append(seatTrackElement('small',`seat-track-peer-adjacent${model.numberOrder ? ' is-reference' : ''}`,model.numberOrder ? '隣接（参考）' : '隣接中'));
+            }
+            list.append(row);
+        });
+        ngBlock.append(list);
+    } else {
+        ngBlock.append(seatTrackElement('p','seat-track-c-muted',model.ruleWarning ? '確認できません' : '指定なし'));
+    }
+    root.append(ngBlock);
+
+    const individual = seatTrackElement('section','seat-track-c-block seat-track-personal');
+    individual.append(seatTrackElement('h3','seat-track-c-label','備考欄・個人指定'));
+    individual.append(seatTrackElement('p','seat-track-c-val',model.flags ? model.flags : model.rosterKnown ? 'なし' : '指定を確認してください'));
+    root.append(individual);
+}
+
+// Render the axes in visual order using the same mapping as the main board.
+// Each cell is described by its permanent coordinate, not its visible row/column.
+function fillSeatTrackGrid(model, grid) {
+    const {cols, rows} = getGridDimensions();
+    grid.style.setProperty('--track-cols', cols);
+    grid.style.setProperty('--track-rows', rows);
+    grid.replaceChildren();
+    const axis = (text, cls) => {
+        const e = seatTrackElement('div',`track-axis ${cls}`,text);
+        e.setAttribute('aria-hidden','true');
+        return e;
+    };
+    grid.append(axis('','track-axis-corner'));
+    for (let x = 0; x < cols; x++) grid.append(axis(COLS_LABELS[isStudentView ? cols-1-x : x],'track-axis-col'));
+    for (let y = 0; y < rows; y++) {
+        const r = isStudentView ? y : rows-1-y;
+        grid.append(axis(String(r+1),'track-axis-row'));
+        for (let x = 0; x < cols; x++) {
+            const c = isStudentView ? cols-1-x : x;
+            const info = model.cells[r*cols+c];
+            const cell = seatTrackElement('div','track-cell');
+            cell.dataset.index = info.index;
+            const desc = [`${info.label}席`];
+            if (info.inactive) { cell.classList.add('track-cell-inactive'); desc.push('現在使わない席'); }
+            if (info.specified) { cell.classList.add('track-cell-specified'); desc.push('全体ルールの指定範囲'); }
+            if (info.history.length) {
+                cell.classList.add('track-cell-hit');
+                if (info.history.length > 1) cell.classList.add('track-cell-hit-multi');
+                desc.push(`履歴：${info.history.map(n=>n+'回前').join('、')}`);
+                cell.append(seatTrackElement('span','track-cell-history',String(info.history[0])));
+            }
+            if (info.current) {
+                cell.classList.add('track-cell-current');
+                desc.push('今回の席');
+                cell.append(seatTrackElement('span','track-cell-current-badge','今'));
+            }
+            if (info.peer) {
+                cell.classList.add('track-cell-peer');
+                const badge = seatTrackElement('span','track-cell-peer-badge',`◆${info.peer.badge}`);
+                badge.setAttribute('aria-hidden','true');
+                cell.append(badge);
+                desc.push(`離して座る相手 ${info.peer.badge} ${info.peer.name}（${info.peer.id}）`);
+                if (info.peer.adjacent) desc.push(model.numberOrder ? '隣接・番号順の参考' : '隣接中');
+            }
+            cell.setAttribute('role','img');
+            cell.setAttribute('aria-label',desc.join('、'));
+            cell.title = desc.join('、');
+            grid.append(cell);
+        }
+    }
 }
 
 function getPreviewPointDetails() {
@@ -1629,9 +1825,9 @@ function formatStudentPointSummary(details, studentId) {
 }
 
 function openSeatTrackModal(seatIdx) {
-    const currentAssign = previewAssignment || seatAssignment;
-    const student = currentAssign[seatIdx];
-    if (!student) {
+    if (document.body.classList.contains('print-mode') || document.body.classList.contains('print-preparing')) return;
+    const model = buildSeatTrackModel(seatIdx);
+    if (!model) {
         showAlert('この席に生徒がいません。', 'info');
         return;
     }
@@ -1644,59 +1840,41 @@ function openSeatTrackModal(seatIdx) {
     const stackEl = document.getElementById('seat-track-main-stack');
     if (!modal || !nameEl || !constraintsEl || !pairListEl || !gridEl) return;
 
-    if (stackEl) {
-        stackEl.classList.remove('seat-track-stack--teacher', 'seat-track-stack--student');
-        stackEl.classList.add(isStudentView ? 'seat-track-stack--student' : 'seat-track-stack--teacher');
-    }
+    stackEl?.classList.toggle('seat-track-stack--teacher', !isStudentView);
+    stackEl?.classList.toggle('seat-track-stack--student', isStudentView);
+    document.getElementById('seat-track-view').textContent = isStudentView ? '生徒視点' : '教員視点';
+    nameEl.textContent = model.name;
+    document.getElementById('seat-track-id').textContent = model.studentId;
+    document.getElementById('seat-track-source').textContent = model.source === 'preview' ? '未確定の候補' : '現在の配置';
+    const ruleMode = document.getElementById('seat-track-rule-mode');
+    ruleMode.textContent = model.numberOrder ? '番号順：現在の条件は適用外（参考表示）' : '現在の配置条件';
+    const warning = document.getElementById('seat-track-rule-warning');
+    warning.hidden = !model.ruleWarning;
+    warning.textContent = model.ruleWarning ? '確認できない条件・相手があります。' : '';
+    fillSeatTrackConstraints(model, constraintsEl);
 
-    nameEl.textContent = student.name || student.id || '(名称未設定)';
-
-    const rulesText = document.getElementById('overall-rules') ? document.getElementById('overall-rules').value.trim() : '';
-    const ngMap = buildNgPairsMap(currentStudents, rulesText);
-    const ngPeerIds = ngMap[student.id] ? Array.from(ngMap[student.id]) : [];
-    constraintsEl.innerHTML = buildSeatTrackConstraintsHtml(student, ngPeerIds);
-    const pointSummary = formatStudentPointSummary(getPreviewPointDetails(), student.id);
+    const pointSummary = formatStudentPointSummary(getPreviewPointDetails(), model.studentId);
     if (pointsEl) {
         pointsEl.hidden = !pointSummary;
         pointsEl.textContent = pointSummary;
     }
-
-    const pairRows = [];
-    pairRows.push({ label: '今回', partner: findPairPartnerName(currentAssign, student.id) });
-    const pairHistoryList = getPairTrackHistoryList();
-    pairHistoryList.forEach((h, idx) => {
-        pairRows.push({ label: `${idx + 1}回前`, partner: findPairPartnerName(h.assignment || [], student.id, getHistoryDimensions(h)) });
+    pairListEl.replaceChildren();
+    model.pairRows.forEach(row => {
+        const li = seatTrackElement('li');
+        const label = seatTrackElement('span','track-pair-label',row.label);
+        if (row.other) label.append(seatTrackElement('small','track-pair-room',`別配置 ${row.cols}×${row.rows}`));
+        li.append(label,seatTrackElement('span','track-pair-name',row.partner));
+        pairListEl.append(li);
     });
-    pairListEl.innerHTML = pairRows.map(row =>
-        `<li><span class="track-pair-label">${escapeHtml(row.label)}</span><span class="track-pair-name">${escapeHtml(row.partner)}</span></li>`
-    ).join('');
-
-    const historyBySeat = buildSeatTrackHistoryMap(student.id);
-    const currentSeatIdx = findSeatIndexByStudentId(currentAssign, student.id);
-    gridEl.innerHTML = '';
-    for (let i = 0; i < TOTAL_SEATS; i++) {
-        const cell = document.createElement('div');
-        cell.className = 'track-cell';
-        const nums = historyBySeat.get(i) || [];
-        if (nums.length > 0) {
-            const youngest = Math.min(...nums);
-            cell.classList.add('track-cell-hit');
-            if (nums.length >= 2) cell.classList.add('track-cell-hit-multi');
-            cell.textContent = String(youngest);
-            cell.title = `履歴: ${nums.join(', ')}（1=最直近過去）`;
-        }
-        if (currentSeatIdx === i) {
-            cell.classList.add('track-cell-current');
-            const curBadge = document.createElement('span');
-            curBadge.className = 'track-cell-current-badge';
-            curBadge.textContent = '今';
-            cell.appendChild(curBadge);
-        }
-        gridEl.appendChild(cell);
-    }
-
+    const other = document.getElementById('seat-track-other-layout');
+    other.hidden = model.otherLayouts.length === 0;
+    other.textContent = model.otherLayouts.length
+        ? '異なる座席数の履歴は地図に表示しません：' + model.otherLayouts.map(h=>`${h.number}回前（${h.cols}×${h.rows}）`).join('、') : '';
+    fillSeatTrackGrid(model, gridEl);
     if (!modal.open) modal.showModal();
     modal.oncancel = event => { event.preventDefault(); closeSeatTrackModal(); };
+    modal.onclose = () => { if (!modal.open && !document.body.classList.contains('print-mode')) getSeatElement(seatIdx)?.focus({preventScroll:true}); };
+    document.getElementById('btn-seat-track-close')?.focus({preventScroll:true});
 }
 
 // タッチのみ独自の長押し操作を使う。マウスは既存の HTML5 D&D を維持する。
