@@ -98,3 +98,57 @@ test('multiple matching wildcards and case variants deduplicate NG peers; badge 
  assert.equal(m.peers.at(-1).badge,'CU');
  assert.equal(m.peers.filter(p=>p.adjacent).length,3);
 });
+
+test('personal row alternatives @(3,4) are highlighted independently of the global zone, and their intersection is counted',()=>{
+ const s=classroom();s.run("currentStudents[0].flags='@(3,4)'");
+ const before=s.run('JSON.stringify([currentStudents,seatAssignment,previewAssignment,histories,[...inactiveSeats],rulesField.value])');
+ const m=s.json('buildSeatTrackModel(12)');
+ assert.equal(m.personalSpecifiedStatus,'matched');
+ assert.deepEqual(m.personalSpecifiedSeats,[20,22,23,24,25,26,27,28,29,30,31,32,33,34,35,36,37,38,39]);
+ assert.deepEqual(m.specifiedSeats,[1,2,3,4,11,12,13,14,22,23,24]);
+ assert.deepEqual(m.sharedSpecifiedSeats,[22,23,24]);
+ assert.equal(m.sharedSpecifiedStatus,'matched');
+ assert.equal(m.cells[12].specified,true);assert.equal(m.cells[12].personalSpecified,false);
+ assert.equal(m.cells[35].specified,false);assert.equal(m.cells[35].personalSpecified,true);
+ assert.equal(m.cells[22].specified,true);assert.equal(m.cells[22].personalSpecified,true);
+ assert.equal(m.cells[21].personalSpecified,false);assert.deepEqual(m.cells[21].history,[2]);
+ assert.equal(s.run('JSON.stringify([currentStudents,seatAssignment,previewAssignment,histories,[...inactiveSeats],rulesField.value])'),before);
+ assert.equal(s.storage.size,0);
+});
+test('personal seat/row/column rules use the existing placement semantics, including concrete seat precedence and unions',()=>{
+ const s=classroom();
+ s.run("currentStudents[0].flags='@(1)@(2,3)@(b)@(c)'");
+ let m=s.json('buildSeatTrackModel(12)');
+ assert.deepEqual(m.personalSpecifiedSeats,[1,2,11,12,22]);
+ assert.deepEqual(m.sharedSpecifiedSeats,[1,2,11,12,22]);
+ s.run("currentStudents[0].flags='@(1)@(b)@(d4)@(c2,e3,c2,j10)'");
+ m=s.json('buildSeatTrackModel(12)');
+ assert.deepEqual(m.personalSpecifiedSeats,[12,24,33]);
+ assert.deepEqual(m.sharedSpecifiedSeats,[12,24]);
+ // Display effective personal scope, not the overridden row/column requests.
+ assert.deepEqual(m.personalPlacementRules,[{kind:'seat',values:[33,12,24,99]}]);
+});
+test('no individual position, zero active seats, disjoint zones and unknown individual syntax have distinct states',()=>{
+ const s=classroom();
+ let m=s.json('buildSeatTrackModel(12)');
+ assert.equal(m.personalSpecifiedStatus,'empty');assert.equal(m.sharedSpecifiedStatus,'empty');
+ s.run("currentStudents[0].flags='NG(2F12)'");
+ m=s.json('buildSeatTrackModel(12)');assert.equal(m.personalSpecifiedStatus,'none');assert.equal(m.sharedSpecifiedStatus,'none');
+ s.run("currentStudents[0].flags='@(j9)'");
+ m=s.json('buildSeatTrackModel(12)');assert.equal(m.personalSpecifiedStatus,'matched');assert.equal(m.sharedSpecifiedStatus,'empty');
+ assert.deepEqual(m.personalSpecifiedSeats,[89]);assert.deepEqual(m.sharedSpecifiedSeats,[]);
+ s.run("currentStudents[0].flags='@(11)'");
+ m=s.json('buildSeatTrackModel(12)');assert.equal(m.personalSpecifiedStatus,'unknown');assert.equal(m.sharedSpecifiedStatus,'unknown');assert.equal(m.ruleWarning,true);
+ s.run("currentStudents[0].flags='@(3)NG()'");
+ m=s.json('buildSeatTrackModel(12)');assert.equal(m.personalSpecifiedStatus,'matched');assert.equal(m.ruleWarning,true);
+ s.run("rulesField.value='@2F07(11)'");
+ m=s.json('buildSeatTrackModel(12)');assert.equal(m.specifiedStatus,'unknown');assert.equal(m.personalSpecifiedStatus,'matched');assert.equal(m.sharedSpecifiedStatus,'unknown');
+});
+test('the current roster defines personal marks for candidates and number order, never a stale snapshot or an absent student',()=>{
+ const s=classroom();
+ s.run("currentStudents[0].flags='@(3,4)';seatAssignment[12]={...currentStudents[0],flags:'@(j10)'};previewAssignment=[...seatAssignment];sortPreview=previewAssignment");
+ let m=s.json('buildSeatTrackModel(12)');assert.equal(m.source,'preview');assert.equal(m.numberOrder,true);
+ assert.equal(m.cells[24].personalSpecified,true);assert.equal(m.cells[99].personalSpecified,false);
+ s.run("previewAssignment[12]={id:'転出99',name:'架空旧名',flags:'@(1)'}");
+ m=s.json('buildSeatTrackModel(12)');assert.equal(m.personalSpecifiedStatus,'unknown');assert.equal(m.personalSpecifiedSeats.length,0);assert.equal(m.sharedSpecifiedStatus,'unknown');
+});

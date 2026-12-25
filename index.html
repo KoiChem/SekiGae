@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>SekiGae｜席替え</title>
-<link rel="stylesheet" href="styles.css?v=20261225-seat-track1">
+<link rel="stylesheet" href="styles.css?v=20261225-seat-track2">
 <link rel="stylesheet" href="redesign-storage.css?v=20261222-data1">
 <link rel="stylesheet" href="redesign.css?v=20261221-edgebalance1">
 <link rel="stylesheet" href="redesign-print.css?v=20261221-gapview2">
@@ -305,7 +305,9 @@
                 <ul class="seat-track-legend" aria-label="座席追跡の凡例">
                     <li><span class="track-key track-key-hit" aria-hidden="true">1</span>過去の席</li>
                     <li><span class="track-key track-key-multi" aria-hidden="true">3</span>複数回座った席</li>
-                    <li><span class="track-key track-key-specified" aria-hidden="true"></span>指定範囲</li>
+                    <li><span class="track-key track-key-specified" aria-hidden="true"></span>全体指定</li>
+                    <li><span class="track-key track-key-personal" aria-hidden="true"></span>個人指定</li>
+                    <li><span class="track-key track-key-specified track-key-personal track-key-both" aria-hidden="true"></span>両方の指定</li>
                     <li><span class="track-key track-key-inactive" aria-hidden="true"></span>現在使わない席</li>
                     <li><span class="track-key track-key-current" aria-hidden="true">今</span>今回の席</li>
                     <li><span class="track-key-peer" aria-hidden="true">◆A</span>離して座る相手</li>
@@ -945,7 +947,7 @@
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" onclick="closeSeatSizeModal()">キャンセル</button><button type="button" class="btn" id="seat-size-apply" onclick="applySeatResize()">変更する</button></div>
 </dialog>
 <script src="redesign-roster.js?v=20261218-roster4"></script>
-<script src="app.js?v=20261225-seat-track1" data-grid="redesign"></script>
+<script src="app.js?v=20261225-seat-track2" data-grid="redesign"></script>
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
 <script src="redesign-storage.js?v=20261222-data1"></script>

@@ -1607,6 +1607,31 @@ function buildSeatTrackModel(seatIdx) {
         : !placementRules.length ? 'none' : specifiedSeats.length ? 'matched' : 'empty';
     const specifiedSet = new Set(specifiedSeats);
 
+    // Show the independent personal @ range using the same rules as the shuffle.
+    // An invalid NG argument alone does not make otherwise valid @ placement unknown.
+    const personalPosition = personal.errors.length
+        ? parsePersonalRuleConstraints(normalizeStr(student?.flags || '').replace(/ng\(([^()]*)\)/g, '')) : personal;
+    const personalSpecifiedSeats = [];
+    if (student && !personalPosition.errors.length && personalPosition.hasHardRule) {
+        personalSpecifiedSeats.push(...calcAllowedSeatsForStudent({
+            ...student, appliedOverallRules: []
+        }, false, null, inactiveSeats));
+    }
+    const personalSpecifiedStatus = !student || personalPosition.errors.length ? 'unknown'
+        : !personalPosition.hasHardRule ? 'none' : personalSpecifiedSeats.length ? 'matched' : 'empty';
+    const personalSpecifiedSet = new Set(personalSpecifiedSeats);
+    // Describe the effective personal conditions: concrete seats take precedence over its rows/columns.
+    const personalPlacementRules = (personalSpecifiedStatus === 'matched' || personalSpecifiedStatus === 'empty')
+        ? (personalPosition.seats.length
+            ? [{kind:'seat', values:[...new Set(personalPosition.seats)]}]
+            : [{kind:'row', values:[...new Set(personalPosition.rows)]},
+                {kind:'col', values:[...new Set(personalPosition.cols)]}].filter(rule => rule.values.length))
+        : [];
+    const sharedSpecifiedSeats = specifiedSeats.filter(i => personalSpecifiedSet.has(i));
+    const sharedSpecifiedStatus = specifiedStatus === 'none' || personalSpecifiedStatus === 'none' ? 'none'
+        : specifiedStatus === 'unknown' || personalSpecifiedStatus === 'unknown' ? 'unknown'
+        : sharedSpecifiedSeats.length ? 'matched' : 'empty';
+
     const peers = [];
     if (student) {
         const ngMap = buildNgPairsMap(currentStudents, currentRules, parsed);
@@ -1669,13 +1694,14 @@ function buildSeatTrackModel(seatIdx) {
     });
     const cells = Array.from({length:TOTAL_SEATS}, (_, i) => ({
         index:i, label:getSeatLabel(i), history:historyBySeat.get(i) || [],
-        specified:specifiedSet.has(i), inactive:inactiveSeats.has(i),
+        specified:specifiedSet.has(i), personalSpecified:personalSpecifiedSet.has(i), inactive:inactiveSeats.has(i),
         current:i === seatIdx, peer:peerAt.get(i) || null
     }));
     return {
         name:student?.name || displayed.name || studentId || '（名称未設定）',
         studentId, rosterKnown:Boolean(student), flags:student?.flags || '', source:previewAssignment ? 'preview' : 'current',
         numberOrder:isNumberOrderBoard(), placementRules, specifiedStatus, specifiedSeats,
+        personalPlacementRules, personalSpecifiedStatus, personalSpecifiedSeats, sharedSpecifiedStatus, sharedSpecifiedSeats,
         ruleWarning:!student || parsed.errors.length > 0 || personal.errors.length > 0 || peers.some(p => p.status === 'unknown'),
         peers, pairRows, otherLayouts, cells
     };
@@ -1722,6 +1748,44 @@ function fillSeatTrackConstraints(model, root) {
     // Do not style these as transferable seats, because other students' conditions may restrict them.
     root.append(block);
 
+    const individual = seatTrackElement('section','seat-track-c-block seat-track-personal');
+    const individualHeading = seatTrackElement('h3','seat-track-c-label','備考欄・個人指定');
+    const personalStatus = model.personalSpecifiedStatus;
+    const individualStatus = {
+        none:'座席指定なし', matched:`${model.personalSpecifiedSeats.length}席`,
+        empty:'一致する有効席 0席', unknown:'指定を確認してください'
+    };
+    individualHeading.append(seatTrackElement('span',`seat-track-zone-status zone-${personalStatus}`,individualStatus[personalStatus]));
+    individual.append(individualHeading);
+    if (model.personalPlacementRules.length) {
+        const list = seatTrackElement('ul','seat-track-c-atlist');
+        model.personalPlacementRules.forEach(rule => {
+            const item = seatTrackElement('li');
+            const values = rule.values.map(v => rule.kind === 'seat' ? getSeatLabel(v) : rule.kind === 'row' ? v+1 : COLS_LABELS[v]);
+            item.append(seatTrackElement('span','seat-track-rule-chip',
+                `${{seat:'座席',row:'行',col:'列'}[rule.kind]}：${values.join('・')}`));
+            list.append(item);
+        });
+        individual.append(list);
+        const rawDetails = seatTrackElement('details','seat-track-rule-details');
+        rawDetails.append(seatTrackElement('summary','','備考欄の記法'),
+            seatTrackElement('p','seat-track-c-val',model.flags));
+        individual.append(rawDetails);
+    } else if (model.flags) {
+        // Retain the original text, including NG-only or invalid/legacy input.
+        individual.append(seatTrackElement('p','seat-track-c-val',model.flags));
+    }
+    if (model.sharedSpecifiedStatus !== 'none') {
+        const text = model.sharedSpecifiedStatus === 'unknown' ? '共通範囲：不明'
+            : `共通範囲：${model.sharedSpecifiedSeats.length}席${model.sharedSpecifiedStatus === 'empty' ? '（指定が重なりません）' : ''}`;
+        const shared = seatTrackElement('p',`seat-track-shared zone-${model.sharedSpecifiedStatus}`);
+        const marker = seatTrackElement('span','track-key track-key-specified track-key-personal track-key-both');
+        marker.setAttribute('aria-hidden','true');
+        shared.append(marker,seatTrackElement('span','',text));
+        individual.append(shared);
+    }
+    root.append(individual);
+
     const ngBlock = seatTrackElement('section','seat-track-c-block seat-track-ng-block');
     const knownCount = model.peers.filter(peer => peer.name).length;
     const unknownCount = model.peers.length - knownCount;
@@ -1748,10 +1812,6 @@ function fillSeatTrackConstraints(model, root) {
     }
     root.append(ngBlock);
 
-    const individual = seatTrackElement('section','seat-track-c-block seat-track-personal');
-    individual.append(seatTrackElement('h3','seat-track-c-label','備考欄・個人指定'));
-    individual.append(seatTrackElement('p','seat-track-c-val',model.flags ? model.flags : model.rosterKnown ? 'なし' : '指定を確認してください'));
-    root.append(individual);
 }
 
 // Render the axes in visual order using the same mapping as the main board.
@@ -1779,6 +1839,7 @@ function fillSeatTrackGrid(model, grid) {
             const desc = [`${info.label}席`];
             if (info.inactive) { cell.classList.add('track-cell-inactive'); desc.push('現在使わない席'); }
             if (info.specified) { cell.classList.add('track-cell-specified'); desc.push('全体ルールの指定範囲'); }
+            if (info.personalSpecified) { cell.classList.add('track-cell-personal'); desc.push('個人指定の範囲'); }
             if (info.history.length) {
                 cell.classList.add('track-cell-hit');
                 if (info.history.length > 1) cell.classList.add('track-cell-hit-multi');
