@@ -107,6 +107,8 @@ const root=path.resolve(__dirname,'..');
     if(width>=690){await p.keyboard.press('Escape');}else await close.click();
     await modal.waitFor({state:'hidden'});
     assert.equal(await snapshot(),before);
+    // Native dialog close events complete on a subsequent frame, including on touch browsers.
+    await p.waitForFunction(()=>document.activeElement?.dataset?.index==='12' && document.activeElement.closest('#seat-grid'));
     assert.equal(await seat.evaluate(e=>document.activeElement===e),true);
     // Teacher and pupil are orientation choices only; index labels reflect the same physical seat.
     await p.locator('#btn-main-view-toggle').click();
