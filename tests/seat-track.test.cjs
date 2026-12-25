@@ -40,13 +40,12 @@ test('global prefix rules intersect; alternatives in a line are OR; no personal,
  assert.equal(s.run('JSON.stringify([currentStudents,seatAssignment,previewAssignment,histories,[...inactiveSeats],rulesField.value])'),before);
  assert.equal(s.storage.size,0);
 });
-test('history numbers share pair history numbering, exclude matching current board, preserve inactive historical locations and report other room sizes',()=>{
+test('same-size histories are renumbered for both map and pair list, preserving inactive historical locations',()=>{
  const s=classroom();const m=s.json('buildSeatTrackModel(12)');
- assert.deepEqual(m.cells[21].history,[2]);
- assert.deepEqual(m.cells[12].history,[3,4]);
+ assert.deepEqual(m.cells[21].history,[1]);
+ assert.deepEqual(m.cells[12].history,[2,3]);
  assert.equal(m.cells[12].current,true);
- assert.deepEqual(m.otherLayouts,[{number:1,cols:4,rows:4}]);
- assert.deepEqual(m.pairRows.map(r=>r.number),[0,1,2,3,4]);
+ assert.deepEqual(m.pairRows.map(r=>r.number),[0,1,2,3]);
 });
 test('NG links include both directions, actual diagonal adjacency, known unplaced students and missing wildcard targets',()=>{
  const s=classroom();const m=s.json('buildSeatTrackModel(12)');
@@ -75,8 +74,8 @@ test('number order remains a reference-only view, candidate uses candidate coord
  assert.equal(model.numberOrder,true);
  assert.equal(model.source,'preview');
  assert.equal(model.peers.find(p=>p.id==='2F21').seatIndex,77);
- assert.deepEqual(model.cells[12].history,[1,4,5]);
- assert.deepEqual(model.pairRows.map(r=>r.number),[0,1,2,3,4,5]);
+ assert.deepEqual(model.cells[12].history,[1,3,4]);
+ assert.deepEqual(model.pairRows.map(r=>r.number),[0,1,2,3,4]);
 });
 test('missing assignment IDs do not receive guessed matches or sensitive positions',()=>{
  const s=classroom();s.run("seatAssignment[12]={id:'退学01',name:'旧名簿',flags:'NG(2F12)'}");
@@ -111,7 +110,7 @@ test('personal row alternatives @(3,4) are highlighted independently of the glob
  assert.equal(m.cells[12].specified,true);assert.equal(m.cells[12].personalSpecified,false);
  assert.equal(m.cells[35].specified,false);assert.equal(m.cells[35].personalSpecified,true);
  assert.equal(m.cells[22].specified,true);assert.equal(m.cells[22].personalSpecified,true);
- assert.equal(m.cells[21].personalSpecified,false);assert.deepEqual(m.cells[21].history,[2]);
+ assert.equal(m.cells[21].personalSpecified,false);assert.deepEqual(m.cells[21].history,[1]);
  assert.equal(s.run('JSON.stringify([currentStudents,seatAssignment,previewAssignment,histories,[...inactiveSeats],rulesField.value])'),before);
  assert.equal(s.storage.size,0);
 });
@@ -151,4 +150,60 @@ test('the current roster defines personal marks for candidates and number order,
  assert.equal(m.cells[24].personalSpecified,true);assert.equal(m.cells[99].personalSpecified,false);
  s.run("previewAssignment[12]={id:'転出99',name:'架空旧名',flags:'@(1)'}");
  m=s.json('buildSeatTrackModel(12)');assert.equal(m.personalSpecifiedStatus,'unknown');assert.equal(m.personalSpecifiedSeats.length,0);assert.equal(m.sharedSpecifiedStatus,'unknown');
+});
+
+test('legacy 6x7, equal-area 7x6, malformed dimensions and wrong assignment length are distinguished before counting histories',()=>{
+ const s=classroom();
+ s.run(String.raw`
+   setGridDimensions(6,7);inactiveSeats=new Set([6]);seatAssignment=Array(42).fill(null);seatAssignment[12]=currentStudents[0];
+   const legacy=hist(6,7,6);delete legacy.cols;delete legacy.rows;
+   const malformed=hist(6,7,5);malformed.cols=undefined;
+   const nullShape=hist(6,7,2);nullShape.cols=null;nullShape.rows=null;
+   const wrongLength=hist(6,7,3);wrongLength.assignment.pop();
+   const wrongLegacy=hist(5,8,1);delete wrongLegacy.cols;delete wrongLegacy.rows;
+   histories=[hist(7,6,1), legacy, malformed, nullShape, wrongLength, wrongLegacy,
+     hist(6,7,15), hist(4,10,1), hist(6,7,12)];
+ `);
+ const before=s.run('JSON.stringify(histories)'),m=s.json('buildSeatTrackModel(12)');
+ assert.deepEqual(m.pairRows.map(r=>r.number),[0,1,2,3]);
+ assert.deepEqual(m.cells[6].history,[1]);assert.equal(m.cells[6].inactive,true);
+ assert.deepEqual(m.cells[15].history,[2]);assert.deepEqual(m.cells[12].history,[3]);
+ for(const i of [1,2,3,5])assert.deepEqual(m.cells[i].history,[]);
+ assert.equal(s.run('JSON.stringify(histories)'),before);assert.equal(s.storage.size,0);
+});
+test('suppress only the original newest matching confirmed board, never an older identical restored layout after filtering',()=>{
+ const s=classroom();
+ s.run(String.raw`
+   setGridDimensions(6,7);inactiveSeats=new Set([6]);seatAssignment=Array(42).fill(null);
+   seatAssignment[12]=currentStudents[0];seatAssignment[13]=currentStudents[1];
+   const same={cols:6,rows:7,assignment:[...seatAssignment],inactiveSeats:[6]};
+   const differentDisabled={...same,inactiveSeats:[7]};
+   histories=[hist(7,6,1),same,differentDisabled,hist(6,7,14)];
+ `);
+ let m=s.json('buildSeatTrackModel(12)');
+ assert.deepEqual(m.cells[12].history,[1,2]);assert.deepEqual(m.cells[14].history,[3]);
+ assert.equal(m.pairRows[1].partner,'架空12');assert.equal(m.pairRows[3].partner,'なし');
+ s.run('histories=[same,hist(7,6,9),differentDisabled,hist(6,7,14)]');
+ m=s.json('buildSeatTrackModel(12)');
+ assert.deepEqual(m.cells[12].history,[1]);assert.deepEqual(m.cells[14].history,[2]);
+ s.run('histories=[differentDisabled,same]');
+ m=s.json('buildSeatTrackModel(12)');assert.deepEqual(m.cells[12].history,[1,2]);
+ s.run('histories=[same,hist(7,6,1),differentDisabled];previewAssignment=[...seatAssignment]');
+ m=s.json('buildSeatTrackModel(12)');assert.deepEqual(m.cells[12].history,[1,2]);
+ assert.equal(m.source,'preview');
+});
+test('same-shape record with absent student remains a numbered no-record row; no matching history shows only the current pair',()=>{
+ const s=classroom();s.run(String.raw`
+   setGridDimensions(6,7);inactiveSeats=new Set();seatAssignment=Array(42).fill(null);
+   seatAssignment[10]=currentStudents[0];seatAssignment[11]=currentStudents[1];
+   const absent=hist(6,7,1);absent.assignment[1]=currentStudents[2];
+   const withPair=hist(6,7,3);withPair.assignment[2]=currentStudents[1];
+   histories=[hist(7,6,1),absent,withPair];
+ `);
+ let m=s.json('buildSeatTrackModel(10)');
+ assert.deepEqual(m.pairRows.map(r=>[r.number,r.partner]),[[0,'架空12'],[1,'記録なし'],[2,'架空12']]);
+ assert.deepEqual(m.cells[3].history,[2]);
+ s.run('histories=[hist(7,6,1),hist(5,8,9)]');
+ m=s.json('buildSeatTrackModel(10)');assert.deepEqual(m.pairRows.map(r=>r.number),[0]);assert.ok(m.cells.every(c=>c.history.length===0));
+ s.run('histories=[]');m=s.json('buildSeatTrackModel(10)');assert.equal(m.pairRows.length,1);
 });

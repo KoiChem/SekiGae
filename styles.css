@@ -627,7 +627,6 @@ body.sample-mode .sample-mode-banner { display: flex; }
 .seat-track-pairs li {display:flex;justify-content:space-between;align-items:center;gap:8px;padding:6px 8px;border-bottom:1px solid #edf1f5;font-size:.78rem;}
 .seat-track-pairs li:last-child {border-bottom:none;}
 .track-pair-label {color:#42586b;font-weight:710;flex:0 1 auto;overflow-wrap:anywhere;}
-.track-pair-room {display:block;font-size:.68rem;color:#526575;font-weight:560;}
 .track-pair-name {color:#24384a;min-width:0;text-align:right;overflow-wrap:anywhere;}
 @media (max-width:720px) {
     #seat-track-modal .seat-track-modal-content {width:calc(100vw - 12px);max-width:calc(100vw - 12px);scrollbar-gutter:auto;}

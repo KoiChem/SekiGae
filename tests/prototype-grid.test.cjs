@@ -110,11 +110,11 @@ test('selected history must match current dimensions, placement and inactive sea
     s.context.setGridDimensions(6,7);s.run('inactiveSeats.clear()');
     assert.equal(s.run('historyMatchesCurrentBoard(h)'),false);
 });
-test('pair tracking retains the latest history when dimensions have changed',()=>{
+test('pair tracking excludes different shapes and retains a same-shape confirmed placement during candidate preview',()=>{
     const s=setup();assert.equal(typeof s.context.getPairTrackHistoryList,'function');
     s.run('histories=[{assignment:seatAssignment.slice(),inactiveSeats:[7,41]}]');
     assert.equal(s.context.getPairTrackHistoryList().length,0);
-    s.context.setGridDimensions(7,6);assert.equal(s.context.getPairTrackHistoryList().length,1);
+    s.context.setGridDimensions(7,6);assert.equal(s.context.getPairTrackHistoryList().length,0);
     s.context.setGridDimensions(6,7);s.run('previewAssignment=seatAssignment.slice()');
     assert.equal(s.context.getPairTrackHistoryList().length,1);
 });

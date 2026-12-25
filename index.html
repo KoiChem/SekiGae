@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>SekiGae｜席替え</title>
-<link rel="stylesheet" href="styles.css?v=20261225-seat-track2">
+<link rel="stylesheet" href="styles.css?v=20261225-seat-track3">
 <link rel="stylesheet" href="redesign-storage.css?v=20261222-data1">
 <link rel="stylesheet" href="redesign.css?v=20261221-edgebalance1">
 <link rel="stylesheet" href="redesign-print.css?v=20261221-gapview2">
@@ -312,8 +312,7 @@
                     <li><span class="track-key track-key-current" aria-hidden="true">今</span>今回の席</li>
                     <li><span class="track-key-peer" aria-hidden="true">◆A</span>離して座る相手</li>
                 </ul>
-                <p class="seat-track-note">数字は何回前の席かを表示（同じ席は最も新しい回）。</p>
-                <p id="seat-track-other-layout" class="seat-track-note" hidden></p>
+                <p class="seat-track-note">同じ縦横数の履歴のみ。数字は何回前の席かを表示（同じ席は最新の回）。</p>
             </section>
             <aside class="seat-track-side" aria-label="現在の条件とペア履歴">
                 <div class="seat-track-head">
@@ -947,7 +946,7 @@
     <div class="app-dialog-actions"><button type="button" class="btn btn-outline" onclick="closeSeatSizeModal()">キャンセル</button><button type="button" class="btn" id="seat-size-apply" onclick="applySeatResize()">変更する</button></div>
 </dialog>
 <script src="redesign-roster.js?v=20261218-roster4"></script>
-<script src="app.js?v=20261225-seat-track2" data-grid="redesign"></script>
+<script src="app.js?v=20261225-seat-track3" data-grid="redesign"></script>
 <script>const redesignStartup = window.onload; window.onload = null;</script>
 <script src="redesign-excel.js?v=20261215-b1"></script>
 <script src="redesign-storage.js?v=20261222-data1"></script>

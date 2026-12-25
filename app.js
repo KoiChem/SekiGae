@@ -1554,11 +1554,10 @@ function findPairPartnerName(assignment, studentId, dimensions = getGridDimensio
 function buildSeatTrackHistoryMap(studentId, list = getPairTrackHistoryList()) {
     const bySeat = new Map();
     list.forEach((h, idx) => {
-        if (!sameGridDimensions(h) || !Array.isArray(h.assignment) || h.assignment.length !== TOTAL_SEATS) return;
         const seatIdx = findSeatIndexByStudentId(h.assignment, studentId);
         if (seatIdx < 0) return;
         const arr = bySeat.get(seatIdx) || [];
-        arr.push(idx + 1); // Same numbering as the pair history, including skipped room sizes.
+        arr.push(idx + 1); // The same filtered history list numbers both the map and the pair rows.
         bySeat.set(seatIdx, arr);
     });
     return bySeat;
@@ -1681,16 +1680,11 @@ function buildSeatTrackModel(seatIdx) {
 
     const historyList = getPairTrackHistoryList();
     const historyBySeat = buildSeatTrackHistoryMap(studentId, historyList);
-    const otherLayouts = [];
-    const pairRows = [{ number:0, label:'今回', partner:findPairPartnerName(currentAssign, studentId), other:false }];
+    const pairRows = [{ number:0, label:'今回', partner:findPairPartnerName(currentAssign, studentId) }];
     historyList.forEach((h, idx) => {
-        const dimensions = getHistoryDimensions(h);
-        const assignment = Array.isArray(h.assignment) ? h.assignment : [];
-        const present = findSeatIndexByStudentId(assignment, studentId) >= 0;
-        const other = !sameGridDimensions(h);
-        if (present && other) otherLayouts.push({number: idx+1, ...dimensions});
-        pairRows.push({number:idx+1, label:`${idx+1}回前`, other,
-            ...dimensions, partner:present ? findPairPartnerName(assignment, studentId, dimensions) : '記録なし'});
+        const present = findSeatIndexByStudentId(h.assignment, studentId) >= 0;
+        pairRows.push({number:idx+1, label:`${idx+1}回前`,
+            partner:present ? findPairPartnerName(h.assignment, studentId) : '記録なし'});
     });
     const cells = Array.from({length:TOTAL_SEATS}, (_, i) => ({
         index:i, label:getSeatLabel(i), history:historyBySeat.get(i) || [],
@@ -1703,7 +1697,7 @@ function buildSeatTrackModel(seatIdx) {
         numberOrder:isNumberOrderBoard(), placementRules, specifiedStatus, specifiedSeats,
         personalPlacementRules, personalSpecifiedStatus, personalSpecifiedSeats, sharedSpecifiedStatus, sharedSpecifiedSeats,
         ruleWarning:!student || parsed.errors.length > 0 || personal.errors.length > 0 || peers.some(p => p.status === 'unknown'),
-        peers, pairRows, otherLayouts, cells
+        peers, pairRows, cells
     };
 }
 
@@ -1923,14 +1917,9 @@ function openSeatTrackModal(seatIdx) {
     model.pairRows.forEach(row => {
         const li = seatTrackElement('li');
         const label = seatTrackElement('span','track-pair-label',row.label);
-        if (row.other) label.append(seatTrackElement('small','track-pair-room',`別配置 ${row.cols}×${row.rows}`));
         li.append(label,seatTrackElement('span','track-pair-name',row.partner));
         pairListEl.append(li);
     });
-    const other = document.getElementById('seat-track-other-layout');
-    other.hidden = model.otherLayouts.length === 0;
-    other.textContent = model.otherLayouts.length
-        ? '異なる座席数の履歴は地図に表示しません：' + model.otherLayouts.map(h=>`${h.number}回前（${h.cols}×${h.rows}）`).join('、') : '';
     fillSeatTrackGrid(model, gridEl);
     if (!modal.open) modal.showModal();
     modal.oncancel = event => { event.preventDefault(); closeSeatTrackModal(); };
@@ -9852,8 +9841,22 @@ function historyMatchesCurrentBoard(history) {
     return saved.size === current.size && [...saved].every(i=>current.has(i));
 }
 
+// Filter only the seat-tracking display, never the stored history or fairness input.
+function isSeatTrackHistoryEntry(entry) {
+    if (!entry || !Array.isArray(entry.assignment) || entry.assignment.length !== TOTAL_SEATS) return false;
+    // The old format omitted both dimensions; its fixed layout was 6 cols × 7 rows.
+    // Do not guess a legacy layout when either dimension is explicitly malformed.
+    const legacy = entry.cols === undefined && entry.rows === undefined;
+    return (legacy || validGridDimensions(entry.cols, entry.rows)) && sameGridDimensions(entry);
+}
 function getPairTrackHistoryList() {
-    return !previewAssignment && histories[0] && historyMatchesCurrentBoard(histories[0]) ? histories.slice(1) : histories;
+    const latest = histories[0];
+    // Only the newest confirmed snapshot may duplicate "今回". Check before filtering:
+    // a restored older board must not lose its history just because the newest is another shape.
+    const skipLatest = !previewAssignment && isSeatTrackHistoryEntry(latest)
+        && (latest.inactiveSeats == null || Array.isArray(latest.inactiveSeats))
+        && historyMatchesCurrentBoard(latest);
+    return histories.slice(skipLatest ? 1 : 0).filter(isSeatTrackHistoryEntry);
 }
 
 // 実際の書体・行間による一行の文字領域を、親行の領域と比較する。
